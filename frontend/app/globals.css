@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+/* هوية الموكابس: خلفية كريمي، أخضر غامق، ليموني، كروت بيضاء */
+@theme {
+  --color-cream: #f6f4ec;
+  --color-pine: #0b3d2e;
+  --color-pine-deep: #082e22;
+  --color-pine-soft: #a7c4b5;
+  --color-brand: #84cc16;
+  --color-brand-dark: #65a30d;
+  --color-brand-soft: #ecfccb;
+  --color-ink: #14201b;
+  --color-line: #f0eee3;
+  --font-sans: "IBM Plex Sans Arabic", "Noto Sans Arabic", system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* أرقام وفلوس وتواريخ معزولة الاتجاه عشان ما تتلخبطش وسط العربي */
+.num {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="date"],
+input[type="number"] {
+  direction: ltr;
+  text-align: right;
+}
+
+/* الموبايل: مفيش حاجة تطلع بره عرض الشاشة */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+img {
+  max-width: 100%;
+}
