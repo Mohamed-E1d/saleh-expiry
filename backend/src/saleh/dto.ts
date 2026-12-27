@@ -49,9 +49,9 @@ export class CreateBatchDto {
   @IsNotEmpty({ message: 'المنتج مطلوب' })
   productId!: string;
 
+  @IsOptional()
   @IsString({ message: 'كود الدفعة لازم يكون نص' })
-  @IsNotEmpty({ message: 'كود الدفعة مطلوب' })
-  batchCode!: string;
+  batchCode?: string;
 
   @IsNumber({}, { message: 'الكمية لازم تكون رقم' })
   @IsPositive({ message: 'كمية الدفعة لازم تكون أكبر من صفر' })
@@ -63,6 +63,18 @@ export class CreateBatchDto {
   @IsOptional()
   @IsISO8601({}, { message: 'تاريخ الإنتاج غير صحيح' })
   productionDate?: string;
+
+  @IsOptional()
+  @IsISO8601({}, { message: 'تاريخ نزول الدفعة غير صحيح' })
+  receivedDate?: string;
+
+  @IsOptional()
+  @IsString({ message: 'اسم الشركة الموردة لازم يكون نص' })
+  supplierName?: string;
+
+  @IsOptional()
+  @IsString({ message: 'اسم المندوب لازم يكون نص' })
+  courierName?: string;
 
   @IsNumber({}, { message: 'سعر الشراء لازم يكون رقم' })
   @Min(0, { message: 'سعر الشراء لا يمكن أن يكون سالبًا' })
@@ -78,10 +90,13 @@ export class CreateBatchDto {
 }
 
 export class UpdateBatchDto {
-  @IsOptional() @IsString({ message: 'كود الدفعة لازم يكون نص' }) @IsNotEmpty({ message: 'كود الدفعة لا يمكن أن يكون فارغًا' }) batchCode?: string;
+  @IsOptional() @IsString({ message: 'كود الدفعة لازم يكون نص' }) batchCode?: string;
   @IsOptional() @IsNumber({}, { message: 'الكمية لازم تكون رقم' }) @Min(0, { message: 'الكمية لا يمكن أن تكون سالبة' }) qty?: number;
   @IsOptional() @IsISO8601({}, { message: 'تاريخ الانتهاء غير صحيح' }) expiryDate?: string;
-  @IsOptional() @IsISO8601({}, { message: 'تاريخ الإنتاج غير صحيح' }) productionDate?: string;
+  @IsOptional() @IsISO8601({}, { message: 'تاريخ الإنتاج غير صحيح' }) productionDate?: string | null;
+  @IsOptional() @IsISO8601({}, { message: 'تاريخ نزول الدفعة غير صحيح' }) receivedDate?: string | null;
+  @IsOptional() @IsString({ message: 'اسم الشركة الموردة لازم يكون نص' }) supplierName?: string;
+  @IsOptional() @IsString({ message: 'اسم المندوب لازم يكون نص' }) courierName?: string;
   @IsOptional() @IsNumber({}, { message: 'سعر الشراء لازم يكون رقم' }) @Min(0, { message: 'سعر الشراء لا يمكن أن يكون سالبًا' }) purchasePrice?: number;
   @IsOptional() @IsNumber({}, { message: 'سعر البيع لازم يكون رقم' }) @Min(0, { message: 'سعر البيع لا يمكن أن يكون سالبًا' }) salePrice?: number;
   @IsOptional() @IsString({ message: 'مكان التخزين لازم يكون نص' }) @IsNotEmpty({ message: 'مكان التخزين لا يمكن أن يكون فارغًا' }) location?: string;

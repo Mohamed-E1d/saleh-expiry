@@ -596,6 +596,59 @@ describe('إصلاحات التقييم — سيرفس', () => {
       await expect(makeBatch(product.id, 'MLK-1', 5, 10)).resolves.toBeTruthy();
     });
 
+    it('كود الدفعة اختياري وحقول النزول والمورد والمندوب اختيارية وبتتعدل وتتمسح', async () => {
+      const product = await makeProduct();
+      const first = await saleh.createBatch(user.id, {
+        productId: product.id,
+        qty: 5,
+        expiryDate: isoOffset(10),
+        receivedDate: isoOffset(-1),
+        supplierName: 'شركة النور',
+        courierName: 'أحمد',
+        purchasePrice: 10,
+        salePrice: 15,
+        location: 'رف 1',
+      });
+      expect(first.batchCode).toBeNull();
+      expect(first.supplierName).toBe('شركة النور');
+      expect(first.courierName).toBe('أحمد');
+      expect(first.receivedDate?.slice(0, 10)).toBe(isoOffset(-1).slice(0, 10));
+      // دفعة تانية من غير كود لنفس المنتج مسموحة (مفيش تكرار على الفاضي).
+      await expect(
+        saleh.createBatch(user.id, {
+          productId: product.id,
+          qty: 3,
+          expiryDate: isoOffset(12),
+          purchasePrice: 10,
+          salePrice: 15,
+          location: 'رف 1',
+        }),
+      ).resolves.toMatchObject({ batchCode: null });
+      expect(await saleh.listBatches(user.id, 'all', 'النور')).toHaveLength(1);
+      expect(await saleh.listBatches(user.id, 'all', 'أحمد')).toHaveLength(1);
+
+      const cleared = await saleh.updateBatch(user.id, first.id, {
+        receivedDate: null,
+        supplierName: '',
+        courierName: '',
+      });
+      expect(cleared.receivedDate).toBeUndefined();
+      expect(cleared.supplierName).toBeUndefined();
+      expect(cleared.courierName).toBeUndefined();
+
+      await expect(
+        saleh.createBatch(user.id, {
+          productId: product.id,
+          qty: 1,
+          expiryDate: isoOffset(5),
+          receivedDate: isoOffset(6),
+          purchasePrice: 10,
+          salePrice: 15,
+          location: 'رف 1',
+        }),
+      ).rejects.toThrow('تاريخ نزول الدفعة');
+    });
+
     it('باركود مكرر داخل المحل 409 في الإنشاء والتعديل', async () => {
       const first = await makeProduct('منتج أول', '6221001');
       await expect(makeProduct('منتج تاني', '6221001')).rejects.toThrow('الباركود ده مستخدم');

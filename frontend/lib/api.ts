@@ -24,11 +24,14 @@ export interface Batch {
   unit: string;
   barcode?: string | null;
   imageUrl?: string | null;
-  batchCode: string;
+  batchCode?: string | null;
   qty: number;
   initialQty: number;
   expiryDate: string;
   productionDate?: string | null;
+  receivedDate?: string | null;
+  supplierName?: string | null;
+  courierName?: string | null;
   purchasePrice: number;
   salePrice: number;
   location: string;
@@ -59,7 +62,7 @@ export interface AlertItem {
   id: string;
   batchId: string;
   productName: string;
-  batchCode: string;
+  batchCode?: string | null;
   level: string;
   daysLeft: number;
   qty: number;
@@ -152,7 +155,7 @@ export interface Delivery {
 
 export interface SellAllocation {
   batchId: string;
-  batchCode: string;
+  batchCode?: string | null;
   expiryDate: string;
   qty: number;
   remainingQty: number;
@@ -356,10 +359,13 @@ export const api = {
 
   createBatch: (payload: {
     productId: string;
-    batchCode: string;
+    batchCode?: string;
     qty: number;
     expiryDate: string;
     productionDate?: string;
+    receivedDate?: string;
+    supplierName?: string;
+    courierName?: string;
     purchasePrice: number;
     salePrice: number;
     location: string;
@@ -368,10 +374,13 @@ export const api = {
   updateBatch: (
     id: string,
     payload: {
-      batchCode: string;
+      batchCode?: string;
       qty: number;
       expiryDate: string;
       productionDate?: string | null;
+      receivedDate?: string | null;
+      supplierName?: string;
+      courierName?: string;
       purchasePrice: number;
       salePrice: number;
       location: string;

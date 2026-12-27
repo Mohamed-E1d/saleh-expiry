@@ -195,7 +195,7 @@ function ProductsContent() {
     setActionError(null);
     try {
       await api.cancelOffer(batch.id);
-      setSuccess(`اتلغى العرض الشغّال على دفعة ${batch.batchCode} من «${batch.productName}»`);
+      setSuccess(`اتلغى العرض الشغّال على دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''} من «${batch.productName}»`);
       batchesState.reload();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'حصل خطأ — حاول تاني');
@@ -245,7 +245,7 @@ function ProductsContent() {
           type="button"
           onClick={() => setModal({ kind: 'delete', batch })}
           className={btnSmallDanger}
-          aria-label={`حذف دفعة ${batch.batchCode}`}
+          aria-label={`حذف دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''}`}
         >
           <Trash2 size={14} /> احذف
         </button>
@@ -505,7 +505,14 @@ function ProductsContent() {
                           return (
                             <tr key={batch.id} className="border-b border-line last:border-none">
                               <td className="px-5 py-3.5 font-bold">
-                                <Num>{batch.batchCode}</Num>
+                                {batch.batchCode ? <Num>{batch.batchCode}</Num> : <span className="text-gray-400">من غير كود</span>}
+                                {batch.supplierName || batch.courierName || batch.receivedDate ? (
+                                  <span className="mt-1 block text-xs font-normal leading-5 text-gray-400">
+                                    {batch.receivedDate ? <>نزلت <Num>{fmtDate(batch.receivedDate)}</Num></> : null}
+                                    {batch.supplierName ? <>{batch.receivedDate ? ' · ' : ''}{batch.supplierName}</> : null}
+                                    {batch.courierName ? <> · مندوب {batch.courierName}</> : null}
+                                  </span>
+                                ) : null}
                                 {batch.alertsMuted ? (
                                   <span className="mt-1 flex items-center gap-1 text-xs font-bold text-gray-400">
                                     <BellOff size={12} /> التنبيه مكتوم
@@ -560,7 +567,7 @@ function ProductsContent() {
                         <article key={batch.id} className="min-w-0 rounded-[14px] bg-cream p-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <h4 className="font-bold">
-                              دفعة <Num>{batch.batchCode}</Num>
+                              {batch.batchCode ? <>دفعة <Num>{batch.batchCode}</Num></> : 'دفعة من غير كود'}
                             </h4>
                             <Chip className={meta.chip}>{daysLeftLabel(batch.daysLeft)}</Chip>
                           </div>
@@ -581,6 +588,26 @@ function ProductsContent() {
                                 </span>
                               </dd>
                             </div>
+                            {batch.receivedDate ? (
+                              <div>
+                                <dt className="text-xs font-bold text-gray-400">تاريخ النزول</dt>
+                                <dd>
+                                  <Num>{fmtDate(batch.receivedDate)}</Num>
+                                </dd>
+                              </div>
+                            ) : null}
+                            {batch.supplierName ? (
+                              <div>
+                                <dt className="text-xs font-bold text-gray-400">الشركة الموردة</dt>
+                                <dd>{batch.supplierName}</dd>
+                              </div>
+                            ) : null}
+                            {batch.courierName ? (
+                              <div>
+                                <dt className="text-xs font-bold text-gray-400">المندوب</dt>
+                                <dd>{batch.courierName}</dd>
+                              </div>
+                            ) : null}
                             {batch.productionDate ? (
                               <div>
                                 <dt className="text-xs font-bold text-gray-400">تاريخ الإنتاج</dt>
@@ -628,7 +655,8 @@ function ProductsContent() {
             <div className="mt-4 flex items-start gap-2.5 rounded-[13px] border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm font-bold leading-7 text-amber-800">
               <TriangleAlert size={19} className="mt-1 flex-none" />
               <p className="min-w-0">
-                دفعة {firstUrgent.productName} <Num>{firstUrgent.batchCode}</Num>{' '}
+                دفعة {firstUrgent.productName}
+                {firstUrgent.batchCode ? <> <Num>{firstUrgent.batchCode}</Num></> : null}{' '}
                 {firstUrgent.status === 'expired'
                   ? 'انتهت ولازم تتشال من الرف وتتسجّل تالف'
                   : `${daysLeftLabel(firstUrgent.daysLeft)} على انتهائها`}{' '}

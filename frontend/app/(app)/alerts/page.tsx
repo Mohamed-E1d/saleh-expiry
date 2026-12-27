@@ -314,7 +314,7 @@ export default function AlertsPage() {
                     <h4 className="font-bold">
                       {alert.productName}
                       <span className="mr-2 text-[13px] font-bold text-gray-400">
-                        دفعة <Num>{alert.batchCode}</Num>
+                        {alert.batchCode ? <>دفعة <Num>{alert.batchCode}</Num></> : 'دفعة من غير كود'}
                       </span>
                     </h4>
                     <p className="mt-1 break-words text-sm leading-7 text-gray-500">{alert.message}</p>

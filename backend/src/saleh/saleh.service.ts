@@ -54,11 +54,14 @@ export interface BatchView {
   unit: string;
   barcode: string | null;
   imageUrl: string | null;
-  batchCode: string;
+  batchCode: string | null;
   qty: number;
   initialQty: number;
   expiryDate: string;
   productionDate?: string;
+  receivedDate?: string;
+  supplierName?: string;
+  courierName?: string;
   purchasePrice: number;
   salePrice: number;
   location: string;
@@ -74,7 +77,7 @@ export interface AlertItem {
   id: string;
   batchId: string;
   productName: string;
-  batchCode: string;
+  batchCode: string | null;
   level: 'expired' | 'urgent' | 'soon';
   daysLeft: number;
   qty: number;
@@ -157,11 +160,14 @@ export class SalehService {
       unit: product?.unit ?? '',
       barcode: product?.barcode ?? null,
       imageUrl: product?.imageUrl ?? null,
-      batchCode: batch.batchCode,
+      batchCode: batch.batchCode ?? null,
       qty: batch.qty,
       initialQty: batch.initialQty,
       expiryDate: batch.expiryDate,
       productionDate: batch.productionDate,
+      receivedDate: batch.receivedDate,
+      supplierName: batch.supplierName,
+      courierName: batch.courierName,
       purchasePrice: batch.purchasePrice,
       salePrice: batch.salePrice,
       location: batch.location,
@@ -339,7 +345,9 @@ export class SalehService {
         (v) =>
           !q ||
           normalizeArabic(v.productName).includes(normalizeArabic(q)) ||
-          normalizeArabic(v.batchCode).includes(normalizeArabic(q)) ||
+          normalizeArabic(v.batchCode ?? '').includes(normalizeArabic(q)) ||
+          normalizeArabic(v.supplierName ?? '').includes(normalizeArabic(q)) ||
+          normalizeArabic(v.courierName ?? '').includes(normalizeArabic(q)) ||
           normalizeArabic(v.category).includes(normalizeArabic(q)) ||
           normalizeArabic(v.location).includes(normalizeArabic(q)) ||
           (v.barcode ?? '').includes(q.trim()),
@@ -357,7 +365,7 @@ export class SalehService {
       (b) =>
         b.productId === productId &&
         b.id !== excludeBatchId &&
-        b.batchCode.trim().toLowerCase() === batchCode.trim().toLowerCase(),
+        (b.batchCode ?? '').trim().toLowerCase() === batchCode.trim().toLowerCase(),
     );
     if (duplicate) {
       throw new ConflictException(
@@ -407,15 +415,22 @@ export class SalehService {
     if (dto.productionDate && dto.productionDate.slice(0, 10) > dto.expiryDate.slice(0, 10)) {
       throw new BadRequestException('تاريخ الإنتاج لا يمكن أن يكون بعد تاريخ الانتهاء');
     }
-    await this.assertBatchCodeAvailable(storeId, dto.productId, dto.batchCode);
+    const batchCode = dto.batchCode?.trim() || undefined;
+    if (batchCode) await this.assertBatchCodeAvailable(storeId, dto.productId, batchCode);
+    if (dto.receivedDate && dto.receivedDate.slice(0, 10) > dto.expiryDate.slice(0, 10)) {
+      throw new BadRequestException('تاريخ نزول الدفعة لا يمكن أن يكون بعد تاريخ الانتهاء');
+    }
     const batch = await this.store.createBatch({
       storeId,
       productId: dto.productId,
-      batchCode: dto.batchCode.trim(),
+      batchCode,
       qty: dto.qty,
       initialQty: dto.qty,
       expiryDate: new Date(dto.expiryDate).toISOString(),
       productionDate: dto.productionDate ? new Date(dto.productionDate).toISOString() : undefined,
+      receivedDate: dto.receivedDate ? new Date(dto.receivedDate).toISOString() : undefined,
+      supplierName: dto.supplierName?.trim() || undefined,
+      courierName: dto.courierName?.trim() || undefined,
       purchasePrice: dto.purchasePrice,
       salePrice: dto.salePrice,
       location: dto.location.trim(),
@@ -432,16 +447,25 @@ export class SalehService {
   async updateBatch(storeId: string, id: string, dto: UpdateBatchDto) {
     const existing = await this.store.getBatch(storeId, id);
     if (!existing) throw new NotFoundException('الدفعة غير موجودة');
-    if (dto.batchCode !== undefined) {
+    if (dto.batchCode?.trim()) {
       await this.assertBatchCodeAvailable(storeId, existing.productId, dto.batchCode, id);
     }
     const patch: Partial<Batch> = {};
-    if (dto.batchCode !== undefined) patch.batchCode = dto.batchCode.trim();
+    if (dto.batchCode !== undefined) patch.batchCode = dto.batchCode.trim() || undefined;
     if (dto.qty !== undefined) patch.qty = dto.qty;
     if (dto.expiryDate !== undefined) patch.expiryDate = new Date(dto.expiryDate).toISOString();
     if (dto.productionDate !== undefined) {
-      patch.productionDate = new Date(dto.productionDate).toISOString();
+      patch.productionDate = dto.productionDate
+        ? new Date(dto.productionDate).toISOString()
+        : undefined;
     }
+    if (dto.receivedDate !== undefined) {
+      patch.receivedDate = dto.receivedDate
+        ? new Date(dto.receivedDate).toISOString()
+        : undefined;
+    }
+    if (dto.supplierName !== undefined) patch.supplierName = dto.supplierName.trim() || undefined;
+    if (dto.courierName !== undefined) patch.courierName = dto.courierName.trim() || undefined;
     if (dto.purchasePrice !== undefined) patch.purchasePrice = dto.purchasePrice;
     if (dto.salePrice !== undefined) patch.salePrice = dto.salePrice;
     if (dto.location !== undefined) patch.location = dto.location.trim();
@@ -450,6 +474,10 @@ export class SalehService {
     const production = patch.productionDate ?? existing.productionDate;
     if (production && production.slice(0, 10) > expiry.slice(0, 10)) {
       throw new BadRequestException('تاريخ الإنتاج لا يمكن أن يكون بعد تاريخ الانتهاء');
+    }
+    const received = 'receivedDate' in patch ? patch.receivedDate : existing.receivedDate;
+    if (received && received.slice(0, 10) > expiry.slice(0, 10)) {
+      throw new BadRequestException('تاريخ نزول الدفعة لا يمكن أن يكون بعد تاريخ الانتهاء');
     }
     // القيم القديمة بتتاخد قبل التحديث (ريبو الذاكرة بيرجع نفس المرجع وبيتعدل في مكانه).
     const oldQty = existing.qty;
@@ -560,7 +588,7 @@ export class SalehService {
     let remaining = dto.qty;
     const allocations: Array<{
       batchId: string;
-      batchCode: string;
+      batchCode: string | null;
       expiryDate: string;
       qty: number;
       remainingQty: number;
@@ -575,7 +603,7 @@ export class SalehService {
       const updated = await this.store.updateBatch(storeId, batch.id, { qty: batch.qty - take });
       allocations.push({
         batchId: batch.id,
-        batchCode: batch.batchCode,
+        batchCode: batch.batchCode ?? null,
         expiryDate: batch.expiryDate,
         qty: take,
         remainingQty: updated!.qty,
@@ -726,12 +754,13 @@ export class SalehService {
       .sort((a, b) => a.daysLeft - b.daysLeft || a.expiryDate.localeCompare(b.expiryDate))
       .map((v) => {
         const level = v.daysLeft < 0 ? 'expired' : v.daysLeft <= 3 ? 'urgent' : 'soon';
+        const batchLabel = v.batchCode ? ` (دفعة ${v.batchCode})` : '';
         const message =
           level === 'expired'
-            ? `«${v.productName}» (دفعة ${v.batchCode}) انتهت صلاحيتها من ${Math.abs(v.daysLeft)} يوم — الكمية المتبقية ${v.qty} ${v.unit}`
+            ? `«${v.productName}»${batchLabel} انتهت صلاحيتها من ${Math.abs(v.daysLeft)} يوم — الكمية المتبقية ${v.qty} ${v.unit}`
             : v.daysLeft === 0
-              ? `«${v.productName}» (دفعة ${v.batchCode}) تنتهي صلاحيتها اليوم — الكمية ${v.qty} ${v.unit}`
-              : `«${v.productName}» (دفعة ${v.batchCode}) تنتهي صلاحيتها خلال ${v.daysLeft} يوم — الكمية ${v.qty} ${v.unit}`;
+              ? `«${v.productName}»${batchLabel} تنتهي صلاحيتها اليوم — الكمية ${v.qty} ${v.unit}`
+              : `«${v.productName}»${batchLabel} تنتهي صلاحيتها خلال ${v.daysLeft} يوم — الكمية ${v.qty} ${v.unit}`;
         return {
           id: `alert-${v.id}`,
           batchId: v.id,

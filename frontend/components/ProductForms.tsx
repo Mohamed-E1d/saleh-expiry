@@ -494,6 +494,10 @@ interface BatchDraft {
   expiryText: string;
   productionDate: string;
   productionText: string;
+  receivedDate: string;
+  receivedText: string;
+  supplierName: string;
+  courierName: string;
   purchasePrice: string;
   salePrice: string;
   location: string;
@@ -513,12 +517,12 @@ function BatchFields({
   const set = (patch: Partial<BatchDraft>) => setDraft({ ...draft, ...patch });
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="كود الدفعة" required error={errors.batchCode}>
+      <Field label="كود الدفعة (اختياري)" error={errors.batchCode}>
         <input
           className={`${inputCls} num`}
           value={draft.batchCode}
           onChange={(e) => set({ batchCode: e.target.value })}
-          placeholder="B-1042"
+          placeholder="B-1042 — سيبه فاضي لو مفيش كود"
         />
       </Field>
       <Field label={qtyLabel} required error={errors.qty}>
@@ -544,6 +548,29 @@ function BatchFields({
           value={draft.productionDate}
           ariaLabel="تاريخ الإنتاج"
           onChange={(iso, raw) => set({ productionDate: iso, productionText: raw })}
+        />
+      </Field>
+      <Field label="تاريخ نزول الدفعة (اختياري)" error={errors.receivedDate} hint="DD/MM/YYYY">
+        <DateField
+          value={draft.receivedDate}
+          ariaLabel="تاريخ نزول الدفعة"
+          onChange={(iso, raw) => set({ receivedDate: iso, receivedText: raw })}
+        />
+      </Field>
+      <Field label="الشركة الموردة (اختياري)" error={errors.supplierName}>
+        <input
+          className={inputCls}
+          value={draft.supplierName}
+          onChange={(e) => set({ supplierName: e.target.value })}
+          placeholder="مثال: شركة النور للألبان"
+        />
+      </Field>
+      <Field label="المندوب (اختياري)" error={errors.courierName}>
+        <input
+          className={inputCls}
+          value={draft.courierName}
+          onChange={(e) => set({ courierName: e.target.value })}
+          placeholder="اسم المندوب اللي سلّم الدفعة"
         />
       </Field>
       <Field label="سعر الشراء (للوحدة)" required error={errors.purchasePrice}>
@@ -589,10 +616,11 @@ function BatchFields({
 
 function validateBatch(draft: BatchDraft, qtyAllowZero = false) {
   const errors: Record<string, string | null> = {
-    batchCode: requiredError(draft.batchCode, 'كود الدفعة'),
+    batchCode: null,
     qty: positiveNumberError(draft.qty, 'الكمية', { allowZero: qtyAllowZero }),
     expiryDate: dateError(draft.expiryDate, draft.expiryText, 'تاريخ الانتهاء'),
     productionDate: dateError(draft.productionDate, draft.productionText, 'تاريخ الإنتاج', false),
+    receivedDate: dateError(draft.receivedDate, draft.receivedText, 'تاريخ نزول الدفعة', false),
     purchasePrice: positiveNumberError(draft.purchasePrice, 'سعر الشراء', { allowZero: true }),
     salePrice: positiveNumberError(draft.salePrice, 'سعر البيع', { allowZero: true }),
     location: requiredError(draft.location, 'المكان'),
@@ -605,6 +633,15 @@ function validateBatch(draft: BatchDraft, qtyAllowZero = false) {
     draft.productionDate > draft.expiryDate
   ) {
     errors.productionDate = 'تاريخ الإنتاج ما ينفعش يكون بعد تاريخ الانتهاء';
+  }
+  if (
+    !errors.expiryDate &&
+    !errors.receivedDate &&
+    draft.receivedDate &&
+    draft.expiryDate &&
+    draft.receivedDate > draft.expiryDate
+  ) {
+    errors.receivedDate = 'تاريخ نزول الدفعة ما ينفعش يكون بعد تاريخ الانتهاء';
   }
   return errors;
 }
@@ -634,6 +671,10 @@ export function BatchFormModal({
     expiryText: '',
     productionDate: '',
     productionText: '',
+    receivedDate: '',
+    receivedText: '',
+    supplierName: '',
+    courierName: '',
     purchasePrice: '',
     salePrice: '',
     location: '',
@@ -653,16 +694,19 @@ export function BatchFormModal({
     try {
       await api.createBatch({
         productId,
-        batchCode: draft.batchCode.trim(),
+        ...(draft.batchCode.trim() ? { batchCode: draft.batchCode.trim() } : {}),
         qty: Number(draft.qty),
         expiryDate: draft.expiryDate,
         ...(draft.productionDate ? { productionDate: draft.productionDate } : {}),
+        ...(draft.receivedDate ? { receivedDate: draft.receivedDate } : {}),
+        ...(draft.supplierName.trim() ? { supplierName: draft.supplierName.trim() } : {}),
+        ...(draft.courierName.trim() ? { courierName: draft.courierName.trim() } : {}),
         purchasePrice: Number(draft.purchasePrice),
         salePrice: Number(draft.salePrice),
         location: draft.location.trim(),
       });
       const product = products.find((p) => p.id === productId);
-      onDone(`اتسجّلت دفعة ${draft.batchCode.trim()} من «${product?.name ?? ''}»`);
+      onDone(`اتسجّلت دفعة${draft.batchCode.trim() ? ` ${draft.batchCode.trim()}` : ''} من «${product?.name ?? ''}»`);
     } catch (err) {
       setError(errMessage(err));
       setSubmitting(false);
@@ -717,12 +761,16 @@ export function EditBatchModal({
   onDone: Done;
 }) {
   const [draft, setDraft] = useState<BatchDraft>({
-    batchCode: batch.batchCode,
+    batchCode: batch.batchCode ?? '',
     qty: String(batch.qty),
     expiryDate: batch.expiryDate?.slice(0, 10) ?? '',
     expiryText: '',
     productionDate: batch.productionDate?.slice(0, 10) ?? '',
     productionText: '',
+    receivedDate: batch.receivedDate?.slice(0, 10) ?? '',
+    receivedText: '',
+    supplierName: batch.supplierName ?? '',
+    courierName: batch.courierName ?? '',
     purchasePrice: String(batch.purchasePrice),
     salePrice: String(batch.salePrice),
     location: batch.location ?? '',
@@ -744,11 +792,14 @@ export function EditBatchModal({
         qty: Number(draft.qty),
         expiryDate: draft.expiryDate,
         productionDate: draft.productionDate || null,
+        receivedDate: draft.receivedDate || null,
+        supplierName: draft.supplierName.trim(),
+        courierName: draft.courierName.trim(),
         purchasePrice: Number(draft.purchasePrice),
         salePrice: Number(draft.salePrice),
         location: draft.location.trim(),
       });
-      onDone(`اتعدّلت دفعة ${draft.batchCode.trim()} من «${batch.productName}»`);
+      onDone(`اتعدّلت دفعة${draft.batchCode.trim() ? ` ${draft.batchCode.trim()}` : ''} من «${batch.productName}»`);
     } catch (err) {
       setError(errMessage(err));
       setSubmitting(false);
@@ -758,7 +809,7 @@ export function EditBatchModal({
   return (
     <Modal title="تعديل الدفعة" onClose={onClose}>
       <p className="mb-4 text-sm leading-7 text-gray-500">
-        {batch.productName} — دفعة <Num>{batch.batchCode}</Num>
+        {batch.productName}{batch.batchCode ? <> — دفعة <Num>{batch.batchCode}</Num></> : null}
       </p>
       <div className="mb-4 flex gap-2.5 rounded-[13px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold leading-7 text-amber-800">
         <TriangleAlert size={18} className="mt-1 flex-none" />
@@ -838,7 +889,7 @@ export function SellProductModal({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-[13px] bg-cream px-4 py-3 text-sm"
               >
                 <span className="font-bold">
-                  اتخصم <Num>{fmtNum(a.qty)}</Num> {product.unit} من دفعة <Num>{a.batchCode}</Num>
+                  اتخصم <Num>{fmtNum(a.qty)}</Num> {product.unit} {a.batchCode ? <>من دفعة <Num>{a.batchCode}</Num></> : 'من دفعة من غير كود'}
                 </span>
                 <span className="text-gray-500">
                   تنتهي <Num>{fmtDate(a.expiryDate)}</Num> · باقي فيها{' '}
@@ -941,7 +992,7 @@ export function MovementFormModal({
         ...(needsReason && reason.trim() ? { reason: reason.trim() } : {}),
       });
       const label = MOVEMENT_TYPES.find((t) => t.value === type)?.label;
-      onDone(`اتسجّل ${label} ${qty} ${batch.unit} من دفعة ${batch.batchCode}`);
+      onDone(`اتسجّل ${label} ${qty} ${batch.unit} من دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''}`);
     } catch (err2) {
       setError(errMessage(err2));
       setSubmitting(false);
@@ -951,7 +1002,7 @@ export function MovementFormModal({
   return (
     <Modal title="حركة على الدفعة" onClose={onClose}>
       <p className="mb-5 text-sm leading-7 text-gray-500">
-        {batch.productName} — دفعة <Num>{batch.batchCode}</Num>، متبقي{' '}
+        {batch.productName}{batch.batchCode ? <> — دفعة <Num>{batch.batchCode}</Num></> : null}، متبقي{' '}
         <Num>{fmtNum(batch.qty)}</Num> {batch.unit}، تنتهي <Num>{fmtDate(batch.expiryDate)}</Num>.
         للبيع العادي استخدم زرار «بيع» على المنتج نفسه عشان الخصم يبقى FEFO تلقائي.
       </p>
@@ -1057,7 +1108,7 @@ export function OfferFormModal({
     setError(null);
     try {
       await api.offer(batch.id, discountNum);
-      onDone(`اتسجّل عرض ${discount}% على دفعة ${batch.batchCode} من «${batch.productName}»`);
+      onDone(`اتسجّل عرض ${discount}% على دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''} من «${batch.productName}»`);
     } catch (err) {
       setError(errMessage(err));
       setSubmitting(false);
@@ -1069,7 +1120,7 @@ export function OfferFormModal({
     setError(null);
     try {
       await api.cancelOffer(batch.id);
-      onDone(`اتلغى العرض الشغّال على دفعة ${batch.batchCode} من «${batch.productName}»`);
+      onDone(`اتلغى العرض الشغّال على دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''} من «${batch.productName}»`);
     } catch (err) {
       setError(errMessage(err));
       setCancelling(false);
@@ -1079,7 +1130,7 @@ export function OfferFormModal({
   return (
     <Modal title="عرض خصم على الدفعة" onClose={onClose}>
       <p className="mb-5 text-sm leading-7 text-gray-500">
-        {batch.productName} — دفعة <Num>{batch.batchCode}</Num>، متبقي{' '}
+        {batch.productName}{batch.batchCode ? <> — دفعة <Num>{batch.batchCode}</Num></> : null}، متبقي{' '}
         <Num>{fmtNum(batch.qty)}</Num> {batch.unit} بسعر <Money value={batch.salePrice} />، تنتهي{' '}
         <Num>{fmtDate(batch.expiryDate)}</Num>
         {batch.discountSuggestion ? (
@@ -1162,7 +1213,7 @@ export function DeleteBatchModal({
     setError(null);
     try {
       await api.deleteBatch(batch.id);
-      onDone(`اتحذفت دفعة ${batch.batchCode} من «${batch.productName}» — حركاتها لسه في السجل`);
+      onDone(`اتحذفت دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''} من «${batch.productName}» — حركاتها لسه في السجل`);
     } catch (err) {
       setError(errMessage(err));
       setSubmitting(false);
@@ -1174,7 +1225,7 @@ export function DeleteBatchModal({
       <div className="mb-5 flex gap-3 rounded-[13px] bg-red-50 px-4 py-3 text-sm leading-7 text-red-800">
         <Trash2 size={19} className="mt-1 flex-none" />
         <p>
-          هتحذف دفعة <Num>{batch.batchCode}</Num> من «{batch.productName}» من القوائم والمتابعة،
+          هتحذف دفعة{batch.batchCode ? <> <Num>{batch.batchCode}</Num></> : null} من «{batch.productName}» من القوائم والمتابعة،
           وفيها متبقي <Num>{fmtNum(batch.qty)}</Num> {batch.unit}. حركاتها هتفضل في سجل الحركات
           والتقارير. لو الدفعة اتباعت أو تلفت، سجّلها بيع/تلف بدل الحذف عشان التقارير تفضل صح.
         </p>

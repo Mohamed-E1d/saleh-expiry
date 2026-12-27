@@ -19,7 +19,7 @@ export function BatchRow({ batch, showValue = false }: { batch: Batch; showValue
         <div className="min-w-0">
           <h4 className="truncate font-bold">{batch.productName}</h4>
           <p className="mt-0.5 break-words text-[13px] leading-6 text-gray-400">
-            دفعة <Num>{batch.batchCode}</Num> · متبقي <Num>{fmtNum(batch.qty)}</Num> {batch.unit} ·
+            {batch.batchCode ? <>دفعة <Num>{batch.batchCode}</Num> · </> : null}متبقي <Num>{fmtNum(batch.qty)}</Num> {batch.unit} ·
             ينتهي <Num>{fmtDate(batch.expiryDate)}</Num>
             {showValue ? (
               <>

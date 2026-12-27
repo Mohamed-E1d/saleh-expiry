@@ -53,11 +53,18 @@ export interface Batch {
   id: string;
   storeId: string;
   productId: string;
-  batchCode: string;
+  /** كود الدفعة اختياري — ممكن الدفعة تتسجل من غير كود. */
+  batchCode?: string;
   qty: number;
   initialQty: number;
   expiryDate: string;
   productionDate?: string;
+  /** تاريخ نزول/استلام الدفعة (اختياري). */
+  receivedDate?: string;
+  /** الشركة الموردة (اختياري). */
+  supplierName?: string;
+  /** اسم المندوب اللي سلّم الدفعة (اختياري). */
+  courierName?: string;
   purchasePrice: number;
   salePrice: number;
   location: string;
