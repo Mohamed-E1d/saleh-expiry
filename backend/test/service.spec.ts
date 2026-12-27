@@ -1,26 +1,26 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SalehService } from '../src/saleh/saleh.service';
 import { MemoryRepository } from '../src/store/memory.repository';
-import { DEMO_STORE_ID } from '../src/store/seed';
+import { TEST_STORE_ID } from '../src/store/seed';
 import { AuthUser } from '../src/store/types';
 
 const demoUser: AuthUser = {
-  id: DEMO_STORE_ID,
+  id: TEST_STORE_ID,
   storeName: 'سوبر ماركت النور',
   storeType: 'shop',
-  email: 'demo@saleh.local',
+  email: 'fixture@saleh.invalid',
 };
-const S = DEMO_STORE_ID;
+const S = TEST_STORE_ID;
 
-describe('SalehService على بيانات memory-demo', () => {
+describe('SalehService على بيانات memory', () => {
   let service: SalehService;
 
   beforeEach(() => {
     service = new SalehService(new MemoryRepository());
   });
 
-  it('health بيصرّح بوضع memory-demo', () => {
-    expect(service.health()).toEqual({ ok: true, service: 'saleh-api', storage: 'memory-demo' });
+  it('health بيصرّح بوضع memory', () => {
+    expect(service.health()).toEqual({ ok: true, service: 'saleh-api', storage: 'memory' });
   });
 
   it('البيانات المزروعة فيها منتهي وقريب وسليم، والداشبورد متسق', async () => {

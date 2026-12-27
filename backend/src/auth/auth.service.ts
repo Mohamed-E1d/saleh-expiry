@@ -10,7 +10,7 @@ import {
 import { compare, hash } from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { sign, verify } from 'jsonwebtoken';
-import { buildSeed, DEMO_EMAIL, DEMO_PASSWORD } from '../store/seed';
+import { LEGACY_DEMO_EMAIL } from '../store/seed';
 import { AuthUser, STORE, StoreRepository, toAuthUser } from '../store/types';
 import {
   ChangePasswordDto,
@@ -42,68 +42,13 @@ export class AuthService implements OnModuleInit {
     return 'saleh-dev-secret-change-me-in-production';
   }
 
-  /** زرع حساب الديمو وبياناته لو مش موجود (خصوصًا في وضع MongoDB). يتلغي بـ SEED_DEMO_ACCOUNT=false. */
+  /** تنضيف حساب العرض القديم وكل بياناته لو لسه موجود في قاعدة البيانات. */
   async onModuleInit() {
-    if (process.env.SEED_DEMO_ACCOUNT === 'false') return;
     try {
-      const existing = await this.store.getUserByEmail(DEMO_EMAIL);
-      if (existing) return;
-      const seed = buildSeed();
-      const demo = await this.store.createUser({
-        storeName: 'سوبر ماركت النور',
-        storeType: 'shop',
-        ownerName: 'حساب تجريبي',
-        email: DEMO_EMAIL,
-        passwordHash: await hash(DEMO_PASSWORD, 10),
-      });
-      const productIdMap = new Map<string, string>();
-      for (const p of seed.products) {
-        const created = await this.store.createProduct({
-          storeId: demo.id,
-          name: p.name,
-          category: p.category,
-          unit: p.unit,
-          barcode: p.barcode,
-          imageUrl: p.imageUrl,
-        });
-        productIdMap.set(p.id, created.id);
-      }
-      const batchIdMap = new Map<string, string>();
-      for (const b of seed.batches) {
-        const created = await this.store.createBatch({
-          storeId: demo.id,
-          productId: productIdMap.get(b.productId)!,
-          batchCode: b.batchCode,
-          qty: b.qty,
-          initialQty: b.initialQty,
-          expiryDate: b.expiryDate,
-          productionDate: b.productionDate,
-          purchasePrice: b.purchasePrice,
-          salePrice: b.salePrice,
-          location: b.location,
-          offerDiscount: b.offerDiscount,
-          alertsMuted: b.alertsMuted ?? false,
-        });
-        batchIdMap.set(b.id, created.id);
-      }
-      for (const m of seed.movements) {
-        await this.store.createMovement({
-          storeId: demo.id,
-          batchId: batchIdMap.get(m.batchId)!,
-          type: m.type,
-          qty: m.qty,
-          note: m.note,
-          reason: m.reason,
-          productId: m.productId ? productIdMap.get(m.productId) : undefined,
-          productName: m.productName,
-          batchCode: m.batchCode,
-          unit: m.unit,
-          value: m.value,
-        });
-      }
-      await this.store.saveSettings(demo.id, seed.settings);
+      const legacy = await this.store.getUserByEmail(LEGACY_DEMO_EMAIL);
+      if (legacy) await this.store.deleteUserCascade(legacy.id);
     } catch (err) {
-      console.error('[saleh-api] تعذّر زرع حساب الديمو:', err);
+      console.error('[saleh-api] تعذّر تنضيف حساب العرض القديم:', err);
     }
   }
 

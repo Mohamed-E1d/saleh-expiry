@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import type React from 'react';
-import { Bell, CalendarClock, Package, PackageX, Plus, TriangleAlert, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Bell, CalendarClock, Package, PackageX, Plus, TriangleAlert, Wallet } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/useApi';
 import { fmtDayMonth, fmtNum, todayLabel } from '@/lib/format';
 import { BatchRow } from '@/components/BatchList';
+import { QuickMovementModal } from '@/components/QuickMovement';
 import {
   Card,
   Chip,
@@ -18,10 +20,14 @@ import {
   PageHeader,
   Skeleton,
   btnLime,
+  btnPrimary,
+  SuccessNote,
 } from '@/components/ui';
 
 export default function DashboardPage() {
   const { data, loading, error, reload } = useApi((signal) => api.dashboard(signal), []);
+  const [quickMovement, setQuickMovement] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
 
   const header = (
     <PageHeader
@@ -32,9 +38,14 @@ export default function DashboardPage() {
         </>
       }
       action={
-        <Link href="/products?new=batch" className={btnLime}>
-          <Plus size={18} /> دفعة جديدة
-        </Link>
+        <div className="flex flex-wrap gap-2.5">
+          <button type="button" onClick={() => setQuickMovement(true)} className={btnPrimary}>
+            <ArrowLeftRight size={18} /> تسجيل حركة
+          </button>
+          <Link href="/products?new=batch" className={btnLime}>
+            <Plus size={18} /> دفعة جديدة
+          </Link>
+        </div>
       }
     />
   );
@@ -85,6 +96,7 @@ export default function DashboardPage() {
       ),
       icon: Package,
       border: 'border-brand',
+      href: '/products',
     },
     {
       label: `هتنتهي خلال ${fmtNum(kpis.alertThreshold ?? 7)} أيام`,
@@ -92,6 +104,7 @@ export default function DashboardPage() {
       sub: 'محتاجة عروض أو تصريف',
       icon: CalendarClock,
       border: 'border-amber-500',
+      href: '/products?status=soon',
     },
     {
       label: 'منتهية — تتشال من الرف',
@@ -99,6 +112,7 @@ export default function DashboardPage() {
       sub: 'سجّلها تالف بعد ما تشيلها',
       icon: PackageX,
       border: 'border-red-600',
+      href: '/products?status=expired',
     },
     {
       label: 'تنبيهات نشطة',
@@ -114,6 +128,7 @@ export default function DashboardPage() {
       sub: 'لو ما اتبعتش قبل الانتهاء',
       icon: Wallet,
       border: 'border-pine',
+      href: '/reports',
     },
   ];
 
@@ -124,6 +139,30 @@ export default function DashboardPage() {
         <div className="mb-4">
           <ErrorState message={error} onRetry={reload} />
         </div>
+      ) : null}
+
+      {success ? <SuccessNote message={success} /> : null}
+      {kpis.products === 0 ? (
+        <section className="mb-4 rounded-[18px] bg-pine p-6 text-white">
+          <h2 className="text-xl font-bold">أهلاً بيك في صالِح — نبدأ بخطوة واحدة</h2>
+          <p className="mt-1 max-w-xl text-sm leading-7 text-emerald-100/85">
+            ضيف منتجك الأول، وبعدها على طول ضيف دفعته بتاريخ انتهائها، وصالِح هيتابعها
+            وينبّهك قبل ما تبقى خسارة.
+          </p>
+          <Link href="/products?new=product" className={`${btnLime} mt-4`}>
+            <Plus size={18} /> ضيف منتجك الأول
+          </Link>
+        </section>
+      ) : kpis.batches === 0 ? (
+        <section className="mb-4 rounded-[18px] bg-pine p-6 text-white">
+          <h2 className="text-xl font-bold">المنتج اتسجّل — فاضل أول دفعة</h2>
+          <p className="mt-1 max-w-xl text-sm leading-7 text-emerald-100/85">
+            ضيف دفعة بتاريخ انتهائها والكمية، ومن هنا تبدأ متابعة الصلاحية والتنبيهات.
+          </p>
+          <Link href="/products?new=batch" className={`${btnLime} mt-4`}>
+            <Plus size={18} /> ضيف أول دفعة
+          </Link>
+        </section>
       ) : null}
 
       <section className="mb-4 grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-5">
@@ -152,6 +191,30 @@ export default function DashboardPage() {
           );
         })}
       </section>
+
+      {data.money ? (
+        <Link
+          href="/reports"
+          className="mb-4 grid gap-3 rounded-[18px] bg-white p-5 transition hover:bg-brand-soft/40 sm:grid-cols-4"
+        >
+          <div>
+            <small className="text-[13px] font-bold text-gray-500">فلوس الشهر ده</small>
+            <p className="mt-1 text-sm text-gray-400">الشهر ده كلّفك كام؟</p>
+          </div>
+          <div>
+            <small className="text-[13px] font-bold text-gray-500">قيمة البيع</small>
+            <p className="mt-1 text-xl font-bold text-pine"><Money value={data.money.salesValue} /></p>
+          </div>
+          <div>
+            <small className="text-[13px] font-bold text-gray-500">تلف ومرتجع</small>
+            <p className="mt-1 text-xl font-bold text-red-700"><Money value={data.money.lossValue} /></p>
+          </div>
+          <div>
+            <small className="text-[13px] font-bold text-gray-500">معرّض للخسارة</small>
+            <p className="mt-1 text-xl font-bold text-amber-700"><Money value={data.money.atRiskValue} /></p>
+          </div>
+        </Link>
+      ) : null}
 
       <section className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Card>
@@ -237,6 +300,16 @@ export default function DashboardPage() {
           )}
         </Card>
       </section>
+      {quickMovement ? (
+        <QuickMovementModal
+          onClose={() => setQuickMovement(false)}
+          onDone={(message) => {
+            setQuickMovement(false);
+            setSuccess(message);
+            reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   Barcode,
   BellOff,
+  BellRing,
   MapPin,
   Pencil,
   Percent,
@@ -56,13 +57,13 @@ const STATUS_FILTERS: { value: '' | BatchStatus; label: string }[] = [
 ];
 
 type ModalState =
+  | { kind: 'movement'; batch: Batch; initialType?: 'sale' | 'waste' | 'adjustment' | 'return' }
   | { kind: 'product' }
   | { kind: 'batch'; productId?: string }
   | { kind: 'sell'; product: Product; totalQty?: number }
   | { kind: 'editProduct'; product: Product }
   | { kind: 'deleteProduct'; product: Product }
   | { kind: 'editBatch'; batch: Batch }
-  | { kind: 'movement'; batch: Batch }
   | { kind: 'offer'; batch: Batch }
   | { kind: 'delete'; batch: Batch }
   | null;
@@ -75,9 +76,12 @@ interface ProductGroup {
 
 function ProductsContent() {
   const searchParams = useSearchParams();
-  const [searchInput, setSearchInput] = useState('');
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<'' | BatchStatus>('');
+  const [searchInput, setSearchInput] = useState(() => searchParams.get('q') ?? '');
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '');
+  const [status, setStatus] = useState<'' | BatchStatus>(() => {
+    const v = searchParams.get('status');
+    return v === 'expired' || v === 'critical' || v === 'soon' || v === 'ok' ? v : '';
+  });
   const [modal, setModal] = useState<ModalState>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -106,6 +110,9 @@ function ProductsContent() {
     if (!openedFromLink.current && searchParams.get('new') === 'batch') {
       openedFromLink.current = true;
       setModal({ kind: 'batch' });
+    } else if (!openedFromLink.current && searchParams.get('new') === 'product') {
+      openedFromLink.current = true;
+      setModal({ kind: 'product' });
     }
   }, [searchParams]);
 
@@ -204,6 +211,17 @@ function ProductsContent() {
     }
   }
 
+  async function unmute(batch: Batch) {
+    setActionError(null);
+    try {
+      await api.muteBatchAlerts(batch.id, false);
+      setSuccess(`اتلغى كتم تنبيهات دفعة${batch.batchCode ? ` ${batch.batchCode}` : ''} من «${batch.productName}»`);
+      batchesState.reload();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'حصل خطأ — حاول تاني');
+    }
+  }
+
   function batchActions(batch: Batch) {
     return (
       <div className="flex flex-wrap gap-1.5">
@@ -234,6 +252,18 @@ function ProductsContent() {
         >
           <ShoppingBag size={14} /> حركة
         </button>
+        <button
+          type="button"
+          onClick={() => setModal({ kind: 'movement', batch, initialType: 'waste' })}
+          className={btnSmallDanger}
+        >
+          <Trash2 size={14} /> تلف
+        </button>
+        {batch.alertsMuted ? (
+          <button type="button" onClick={() => void unmute(batch)} className={btnSmall}>
+            <BellRing size={14} /> فك الكتم
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => setModal({ kind: 'editBatch', batch })}
@@ -699,7 +729,7 @@ function ProductsContent() {
         <EditBatchModal batch={modal.batch} onClose={() => setModal(null)} onDone={done} />
       ) : null}
       {modal?.kind === 'movement' ? (
-        <MovementFormModal batch={modal.batch} onClose={() => setModal(null)} onDone={done} />
+        <MovementFormModal batch={modal.batch} initialType={modal.initialType} onClose={() => setModal(null)} onDone={done} />
       ) : null}
       {modal?.kind === 'offer' ? (
         <OfferFormModal batch={modal.batch} onClose={() => setModal(null)} onDone={done} />

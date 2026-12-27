@@ -224,6 +224,22 @@ export class MongoRepository implements StoreRepository {
     return doc ? this.toUser(doc) : null;
   }
 
+  async deleteUserCascade(id: string) {
+    if (!this.validId(id)) return false;
+    const m = await this.models();
+    await Promise.all([
+      m.Product.deleteMany({ storeId: id }),
+      m.Batch.deleteMany({ storeId: id }),
+      m.Movement.deleteMany({ storeId: id }),
+      m.EmailOutbox.deleteMany({ storeId: id }),
+      m.Image.deleteMany({ storeId: id }),
+      m.PushSubscription.deleteMany({ storeId: id }),
+      m.Settings.deleteMany({ key: id }),
+    ]);
+    const res = await m.User.deleteOne({ _id: id });
+    return (res.deletedCount ?? 0) > 0;
+  }
+
   // deletedAt: null بيمسك المحذوف ناعمًا بس — المستندات القديمة من غير الحقل بتظهر عادي.
   async listProducts(storeId: string) {
     const { Product } = await this.models();

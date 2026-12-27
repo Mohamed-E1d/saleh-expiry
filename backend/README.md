@@ -8,7 +8,7 @@
 | الوضع | الشرط | ملحوظة |
 |---|---|---|
 | `mongodb` | متغير البيئة `MONGODB_URI` موجود | تخزين حقيقي بـ Mongoose schemas (User / Product / Batch / Movement / Settings / EmailOutbox / Image) |
-| `memory-demo` | `MONGODB_URI` مش موجود | حساب ديمو + بيانات تجريبية مصرية مزروعة في الذاكرة بتواريخ نسبية لليوم (منتهية وقريبة وسليمة)، عشان اللايف المجاني يشتغل من غير قاعدة بيانات. البيانات بتتصفّر مع كل إعادة تشغيل / cold start |
+| `memory` | `MONGODB_URI` مش موجود | تخزين مؤقت فاضي في الذاكرة للتطوير والاختبارات — مفيش حساب عرض. البيانات بتتصفّر مع كل إعادة تشغيل / cold start |
 
 الوضع الحالي بيظهر دايمًا في `GET /api/v1/health` في حقل `storage`.
 
@@ -29,20 +29,19 @@ npm run build && npm start   # تشغيل من dist
 - `api/index.ts` هو مدخل الـ serverless function: بيهيّئ تطبيق Nest مرة واحدة ويعيد استخدامه.
 - `vercel.json` فيه rewrite بيوجّه كل المسارات للـ function دي، وكرون يومي
   (`0 5 * * *` UTC) بينده `GET /api/v1/cron/alerts` لإرسال ملخصات التنبيهات.
-- للنشر: اربط فولدر `backend/` كمشروع Vercel (Root Directory = `backend`)، وحط `MONGODB_URI` في متغيرات البيئة لو عايز تخزين حقيقي — من غيره هيشتغل `memory-demo`.
+- للنشر: اربط فولدر `backend/` كمشروع Vercel (Root Directory = `backend`)، وحط `MONGODB_URI` في متغيرات البيئة لو عايز تخزين حقيقي — من غيره هيشتغل `memory`.
 - لو هتستخدم MongoDB Atlas: اسمح بالوصول من أي IP (`0.0.0.0/0`) في Network Access لأن عناوين Vercel متغيرة.
 
 ## متغيرات البيئة
 
 | المتغير | الغرض |
 |---|---|
-| `MONGODB_URI` | رابط MongoDB — من غيره وضع `memory-demo` |
+| `MONGODB_URI` | رابط MongoDB — من غيره وضع `memory` |
 | `AUTH_SECRET` | سر توقيع جلسات JWT — **لازم في النشر الحقيقي** |
 | `RESEND_API_KEY` + `EMAIL_FROM` | إيميل التنبيهات وإعادة تعيين كلمة المرور عبر Resend |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_BOT_USERNAME` | بوت تنبيهات تيليجرام (اليوزرنيم من غير `@`) |
 | `CRON_SECRET` | لو مضبوط، الكرون بيطلب `Authorization: Bearer <CRON_SECRET>` (Vercel بيبعته تلقائيًا) |
 | `APP_URL` | رابط الفرونت الأساسي للينك إعادة تعيين كلمة المرور (الافتراضي `https://saleh-expiry.vercel.app`) |
-| `SEED_DEMO_ACCOUNT` | `false` بيعطّل زرع حساب الديمو |
 
 ## الحسابات والجلسات
 
@@ -64,11 +63,6 @@ npm run build && npm start   # تشغيل من dist
 الجلسة JWT في كوكي `saleh_session` بصفة HttpOnly (7 أيام)، وسرّها من `AUTH_SECRET`.
 لو `AUTH_SECRET` مش مضبوط بيُستخدم fallback تطويري واضح في الكود مع تحذير في اللوج —
 **لازم يتحط سر حقيقي في بيئة النشر**.
-
-### حساب الديمو (عرض مقصود)
-
-- الإيميل: `demo@saleh.local` — الباسورد: `Demo123!` — باسم «سوبر ماركت النور»، وبياناته هي البيانات التجريبية المزروعة.
-- ده حساب عرض مقصود وموثق هنا عشان أي حد يجرب النظام فورًا. في نشر حقيقي ببيانات فعلية: عطّله بـ `SEED_DEMO_ACCOUNT=false` قبل أول تشغيل على قاعدة البيانات.
 
 ## التنبيهات (إيميل + تيليجرام + كرون)
 

@@ -40,8 +40,8 @@ export class UpdateProductDto {
   @IsOptional() @IsString({ message: 'اسم المنتج لازم يكون نص' }) @IsNotEmpty({ message: 'اسم المنتج لا يمكن أن يكون فارغًا' }) name?: string;
   @IsOptional() @IsString({ message: 'التصنيف لازم يكون نص' }) @IsNotEmpty({ message: 'التصنيف لا يمكن أن يكون فارغًا' }) category?: string;
   @IsOptional() @IsString({ message: 'الوحدة لازم تكون نص' }) @IsNotEmpty({ message: 'الوحدة لا يمكن أن تكون فارغة' }) unit?: string;
-  @IsOptional() @IsString({ message: 'الباركود لازم يكون نص' }) barcode?: string;
-  @IsOptional() @IsString({ message: 'رابط الصورة لازم يكون نص' }) imageUrl?: string;
+  @IsOptional() @IsString({ message: 'الباركود لازم يكون نص' }) barcode?: string | null;
+  @IsOptional() @IsString({ message: 'رابط الصورة لازم يكون نص' }) imageUrl?: string | null;
 }
 
 export class CreateBatchDto {
@@ -51,7 +51,7 @@ export class CreateBatchDto {
 
   @IsOptional()
   @IsString({ message: 'كود الدفعة لازم يكون نص' })
-  batchCode?: string;
+  batchCode?: string | null;
 
   @IsNumber({}, { message: 'الكمية لازم تكون رقم' })
   @IsPositive({ message: 'كمية الدفعة لازم تكون أكبر من صفر' })
@@ -70,11 +70,11 @@ export class CreateBatchDto {
 
   @IsOptional()
   @IsString({ message: 'اسم الشركة الموردة لازم يكون نص' })
-  supplierName?: string;
+  supplierName?: string | null;
 
   @IsOptional()
   @IsString({ message: 'اسم المندوب لازم يكون نص' })
-  courierName?: string;
+  courierName?: string | null;
 
   @IsNumber({}, { message: 'سعر الشراء لازم يكون رقم' })
   @Min(0, { message: 'سعر الشراء لا يمكن أن يكون سالبًا' })
@@ -90,13 +90,13 @@ export class CreateBatchDto {
 }
 
 export class UpdateBatchDto {
-  @IsOptional() @IsString({ message: 'كود الدفعة لازم يكون نص' }) batchCode?: string;
+  @IsOptional() @IsString({ message: 'كود الدفعة لازم يكون نص' }) batchCode?: string | null;
   @IsOptional() @IsNumber({}, { message: 'الكمية لازم تكون رقم' }) @Min(0, { message: 'الكمية لا يمكن أن تكون سالبة' }) qty?: number;
   @IsOptional() @IsISO8601({}, { message: 'تاريخ الانتهاء غير صحيح' }) expiryDate?: string;
   @IsOptional() @IsISO8601({}, { message: 'تاريخ الإنتاج غير صحيح' }) productionDate?: string | null;
   @IsOptional() @IsISO8601({}, { message: 'تاريخ نزول الدفعة غير صحيح' }) receivedDate?: string | null;
-  @IsOptional() @IsString({ message: 'اسم الشركة الموردة لازم يكون نص' }) supplierName?: string;
-  @IsOptional() @IsString({ message: 'اسم المندوب لازم يكون نص' }) courierName?: string;
+  @IsOptional() @IsString({ message: 'اسم الشركة الموردة لازم يكون نص' }) supplierName?: string | null;
+  @IsOptional() @IsString({ message: 'اسم المندوب لازم يكون نص' }) courierName?: string | null;
   @IsOptional() @IsNumber({}, { message: 'سعر الشراء لازم يكون رقم' }) @Min(0, { message: 'سعر الشراء لا يمكن أن يكون سالبًا' }) purchasePrice?: number;
   @IsOptional() @IsNumber({}, { message: 'سعر البيع لازم يكون رقم' }) @Min(0, { message: 'سعر البيع لا يمكن أن يكون سالبًا' }) salePrice?: number;
   @IsOptional() @IsString({ message: 'مكان التخزين لازم يكون نص' }) @IsNotEmpty({ message: 'مكان التخزين لا يمكن أن يكون فارغًا' }) location?: string;

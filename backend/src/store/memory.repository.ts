@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { buildSeed, DEMO_STORE_ID } from './seed';
+import { buildSeed, TEST_STORE_ID } from './seed';
 import {
   Batch,
   DEFAULT_SETTINGS,
@@ -22,14 +22,13 @@ import {
 } from './types';
 
 /**
- * وضع memory-demo: حساب ديمو + بيانات تجريبية مزروعة في الذاكرة.
- * بيشتغل لما MONGODB_URI مش موجود، عشان اللايف المجاني يشتغل من غير قاعدة بيانات.
- * ملحوظة: البيانات بتتصفّر مع كل إعادة تشغيل / cold start.
- * الحذف ناعم (deletedAt) والحركات لا تُحذف أبدًا.
+ * وضع memory: تخزين مؤقت في الذاكرة لما MONGODB_URI مش موجود.
+ * بيبدأ فاضي تمامًا (مفيش حساب عرض) — بيانات الاختبار بتتزرع في بيئة التيست بس.
+ * البيانات بتتصفّر مع كل إعادة تشغيل / cold start.
  */
 @Injectable()
 export class MemoryRepository implements StoreRepository {
-  readonly storage = 'memory-demo' as const;
+  readonly storage = 'memory' as const;
   private users: User[];
   private products: Product[];
   private batches: Batch[];
@@ -39,13 +38,20 @@ export class MemoryRepository implements StoreRepository {
   private images: StoredImage[] = [];
   private pushSubscriptions: PushSubscriptionRecord[] = [];
 
-  constructor() {
-    const seed = buildSeed();
-    this.users = seed.users;
-    this.products = seed.products;
-    this.batches = seed.batches;
-    this.movements = seed.movements;
-    this.settingsByStore.set(DEMO_STORE_ID, seed.settings);
+  constructor(seedFixture = process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
+    if (seedFixture) {
+      const seed = buildSeed();
+      this.users = seed.users;
+      this.products = seed.products;
+      this.batches = seed.batches;
+      this.movements = seed.movements;
+      this.settingsByStore.set(TEST_STORE_ID, seed.settings);
+    } else {
+      this.users = [];
+      this.products = [];
+      this.batches = [];
+      this.movements = [];
+    }
   }
 
   async getUserByEmail(email: string) {
@@ -71,6 +77,19 @@ export class MemoryRepository implements StoreRepository {
     if (!user) return null;
     Object.assign(user, patch, { updatedAt: new Date().toISOString() });
     return user;
+  }
+
+  async deleteUserCascade(id: string) {
+    const before = this.users.length;
+    this.users = this.users.filter((u) => u.id !== id);
+    this.products = this.products.filter((x) => x.storeId !== id);
+    this.batches = this.batches.filter((x) => x.storeId !== id);
+    this.movements = this.movements.filter((x) => x.storeId !== id);
+    this.emailOutbox = this.emailOutbox.filter((x) => x.storeId !== id);
+    this.images = this.images.filter((x) => x.storeId !== id);
+    this.pushSubscriptions = this.pushSubscriptions.filter((x) => x.storeId !== id);
+    this.settingsByStore.delete(id);
+    return this.users.length < before;
   }
 
   async listProducts(storeId: string) {

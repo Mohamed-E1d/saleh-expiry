@@ -1,14 +1,14 @@
 import { addDays, todayInCairo } from '../domain/expiry';
+import { randomUUID } from 'crypto';
 import { hashSync } from 'bcryptjs';
 import { Batch, DEFAULT_SETTINGS, Movement, Product, Settings, User } from './types';
 
-/** حساب الديمو المزروع — حساب عرض مقصود وموثق في README. */
-export const DEMO_STORE_ID = 'store-demo';
-export const DEMO_EMAIL = 'demo@saleh.local';
-export const DEMO_PASSWORD = 'Demo123!';
+/** بيانات اختبار داخلية بس — مش حساب عرض ومش قابلة للدخول (باسورد عشوائي مجهول). */
+export const TEST_STORE_ID = 'store-fixture';
+export const LEGACY_DEMO_EMAIL = 'demo@saleh.local';
 
 /**
- * بيانات تجريبية مصرية واقعية لوضع memory-demo.
+ * بيانات اختبار مصرية واقعية للاختبارات الآلية بس.
  * كل التواريخ نسبية لليوم (بتوقيت القاهرة) عشان الدفعات تفضل
  * فيها منتهية وقريبة وسليمة مهما كان يوم التشغيل.
  */
@@ -40,12 +40,12 @@ export function buildSeed(today = todayInCairo()): {
 
   const users: User[] = [
     {
-      id: DEMO_STORE_ID,
+      id: TEST_STORE_ID,
       storeName: 'سوبر ماركت النور',
       storeType: 'shop',
-      ownerName: 'حساب تجريبي',
-      email: DEMO_EMAIL,
-      passwordHash: hashSync(DEMO_PASSWORD, 10),
+      ownerName: 'بيانات اختبار',
+      email: 'fixture@saleh.invalid',
+      passwordHash: hashSync(process.env.SALEH_TEST_FIXTURE_PASSWORD || randomUUID(), 10),
       createdAt: now,
       updatedAt: now,
     },
@@ -53,7 +53,7 @@ export function buildSeed(today = todayInCairo()): {
 
   const products: Product[] = productDefs.map(([name, category, unit, barcode], i) => ({
     id: `prod-${i + 1}`,
-    storeId: DEMO_STORE_ID,
+    storeId: TEST_STORE_ID,
     name,
     category,
     unit,
@@ -85,7 +85,7 @@ export function buildSeed(today = todayInCairo()): {
   const batches: Batch[] = batchDefs.map(
     ([pi, batchCode, qty, initialQty, expiryOff, prodOff, purchasePrice, salePrice, location], i) => ({
       id: `batch-${i + 1}`,
-      storeId: DEMO_STORE_ID,
+      storeId: TEST_STORE_ID,
       productId: products[pi].id,
       batchCode,
       qty,
@@ -114,11 +114,11 @@ export function buildSeed(today = todayInCairo()): {
     };
   };
   const movements: Movement[] = [
-    { id: 'mov-1', storeId: DEMO_STORE_ID, batchId: 'batch-1', type: 'sale', qty: 42, note: 'مبيعات قبل الانتهاء', reason: 'مبيعات قبل الانتهاء', value: 42 * 42, ...snapshot(0), createdAt: iso(-3) },
-    { id: 'mov-2', storeId: DEMO_STORE_ID, batchId: 'batch-6', type: 'waste', qty: 18, note: 'هالك — انتهت الصلاحية', reason: 'انتهت الصلاحية', value: 18 * 55, ...snapshot(5), createdAt: iso(-1) },
-    { id: 'mov-3', storeId: DEMO_STORE_ID, batchId: 'batch-12', type: 'sale', qty: 20, value: 20 * 26, ...snapshot(11), createdAt: iso(-2) },
-    { id: 'mov-4', storeId: DEMO_STORE_ID, batchId: 'batch-15', type: 'adjustment', qty: -5, note: 'كسر أثناء النقل', reason: 'كسر أثناء النقل', value: -5 * 135, ...snapshot(14), createdAt: iso(-1) },
-    { id: 'mov-5', storeId: DEMO_STORE_ID, batchId: 'batch-14', type: 'sale', qty: 14, value: 14 * 40, ...snapshot(13), createdAt: iso(0) },
+    { id: 'mov-1', storeId: TEST_STORE_ID, batchId: 'batch-1', type: 'sale', qty: 42, note: 'مبيعات قبل الانتهاء', reason: 'مبيعات قبل الانتهاء', value: 42 * 42, ...snapshot(0), createdAt: iso(-3) },
+    { id: 'mov-2', storeId: TEST_STORE_ID, batchId: 'batch-6', type: 'waste', qty: 18, note: 'هالك — انتهت الصلاحية', reason: 'انتهت الصلاحية', value: 18 * 55, ...snapshot(5), createdAt: iso(-1) },
+    { id: 'mov-3', storeId: TEST_STORE_ID, batchId: 'batch-12', type: 'sale', qty: 20, value: 20 * 26, ...snapshot(11), createdAt: iso(-2) },
+    { id: 'mov-4', storeId: TEST_STORE_ID, batchId: 'batch-15', type: 'adjustment', qty: -5, note: 'كسر أثناء النقل', reason: 'كسر أثناء النقل', value: -5 * 135, ...snapshot(14), createdAt: iso(-1) },
+    { id: 'mov-5', storeId: TEST_STORE_ID, batchId: 'batch-14', type: 'sale', qty: 14, value: 14 * 40, ...snapshot(13), createdAt: iso(0) },
   ];
 
   return {

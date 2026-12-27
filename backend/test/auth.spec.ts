@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthService } from '../src/auth/auth.service';
 import { SalehService } from '../src/saleh/saleh.service';
 import { MemoryRepository } from '../src/store/memory.repository';
-import { DEMO_EMAIL, DEMO_PASSWORD } from '../src/store/seed';
+const FIXTURE_EMAIL = 'fixture@saleh.invalid';
+process.env.SALEH_TEST_FIXTURE_PASSWORD = 'fixture-pass-123';
 
 describe('التسجيل والدخول وعزل بيانات المحلات', () => {
   let repo: MemoryRepository;
@@ -16,8 +17,8 @@ describe('التسجيل والدخول وعزل بيانات المحلات', (
     saleh = new SalehService(repo);
   });
 
-  it('حساب الديمو المزروع بيسجل دخول وبياناته موجودة', async () => {
-    const user = await auth.login({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
+  it('حساب الاختبار المزروع بيسجل دخول وبياناته موجودة', async () => {
+    const user = await auth.login({ email: FIXTURE_EMAIL, password: 'fixture-pass-123' });
     expect(user.storeName).toBe('سوبر ماركت النور');
     expect(user).not.toHaveProperty('passwordHash');
     const dash = await saleh.dashboard(user.id);
@@ -110,7 +111,7 @@ describe('التسجيل والدخول وعزل بيانات المحلات', (
   });
 
   it('outbox: تسجيل صريح من غير مزود، ومنع تكرار نفس الملخص في نفس اليوم', async () => {
-    const demo = await auth.login({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
+    const demo = await auth.login({ email: FIXTURE_EMAIL, password: 'fixture-pass-123' });
 
     // قراءة التنبيهات بس — من غير أي إرسال أو تسجيل في سجل الإرسال.
     await saleh.alerts(demo);
@@ -119,7 +120,7 @@ describe('التسجيل والدخول وعزل بيانات المحلات', (
     const first = await saleh.sendAlertEmail(demo);
     expect(first.status).toBe('queued_no_provider');
     expect(first.message).toContain('لسه ما اتبعتش');
-    expect(first.outbox?.to).toBe(DEMO_EMAIL);
+    expect(first.outbox?.to).toBe(FIXTURE_EMAIL);
     expect(first.alertCount).toBeGreaterThan(0);
 
     // إعادة الإرسال في نفس اليوم لا يكرر نفس الملخص، وقراءة التنبيهات ما بتسجلش حاجة

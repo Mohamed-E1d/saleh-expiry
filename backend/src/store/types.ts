@@ -173,12 +173,12 @@ export type NewEmailOutboxEntry = Omit<EmailOutboxEntry, 'id' | 'createdAt'>;
 export type NewStoredImage = Omit<StoredImage, 'id' | 'createdAt'>;
 
 /**
- * واجهة التخزين: تنفيذان — MongoDB (Mongoose) أو ذاكرة تجريبية (memory-demo).
+ * واجهة التخزين: تنفيذان — MongoDB (Mongoose) أو ذاكرة مؤقتة (memory، للاختبارات والتطوير).
  * كل بيانات التشغيل scoped بـ storeId بتاع اليوزر المسجل.
  * الحذف ناعم (deletedAt) والحركات لا تُحذف أبدًا — مفيش أي عملية حذف حركات في الواجهة.
  */
 export interface StoreRepository {
-  readonly storage: 'mongodb' | 'memory-demo';
+  readonly storage: 'mongodb' | 'memory';
 
   getUserByEmail(email: string): Promise<User | null>;
   getUserById(id: string): Promise<User | null>;
@@ -187,6 +187,8 @@ export interface StoreRepository {
   createUser(data: NewUser): Promise<User>;
   /** تحديث يوزر — قيمة undefined في الـ patch بتمسح الحقل. */
   updateUser(id: string, patch: Partial<NewUser>): Promise<User | null>;
+  /** حذف حساب وكل بياناته نهائيًا — لتنضيف حساب العرض القديم. */
+  deleteUserCascade(id: string): Promise<boolean>;
 
   listProducts(storeId: string): Promise<Product[]>;
   getProduct(storeId: string, id: string): Promise<Product | null>;

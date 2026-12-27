@@ -174,6 +174,7 @@ export default function ReportsPage() {
       ? movementsList.length
       : Object.values(movementsSummary ?? {}).reduce((a, b) => a + (b || 0), 0));
 
+  const money = data.money;
   const kpis = [
     {
       label: 'قيمة معرّضة للخسارة',
@@ -234,6 +235,33 @@ export default function ReportsPage() {
           </div>
         ))}
       </section>
+
+      {money ? (
+        <Card className="mb-4">
+          <h3 className="mb-1 text-[17px] font-bold text-pine">فلوس الفترة</h3>
+          <p className="mb-4 text-[13px] leading-6 text-gray-500">
+            إجابة «الفترة دي كلّفتني كام»: قيمة البيع، والتلف والمرتجع، والمعرّض للخسارة دلوقتي.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-[14px] bg-brand-soft px-4 py-3">
+              <small className="font-bold text-gray-500">قيمة البيع</small>
+              <p className="mt-1 text-xl font-bold text-pine"><Money value={money.salesValue} /></p>
+            </div>
+            <div className="rounded-[14px] bg-red-50 px-4 py-3">
+              <small className="font-bold text-gray-500">قيمة التلف</small>
+              <p className="mt-1 text-xl font-bold text-red-700"><Money value={money.wasteValue} /></p>
+            </div>
+            <div className="rounded-[14px] bg-amber-50 px-4 py-3">
+              <small className="font-bold text-gray-500">تلف + مرتجع للمورد</small>
+              <p className="mt-1 text-xl font-bold text-amber-700"><Money value={money.lossValue} /></p>
+            </div>
+            <div className="rounded-[14px] bg-cream px-4 py-3">
+              <small className="font-bold text-gray-500">معرّض للخسارة دلوقتي</small>
+              <p className="mt-1 text-xl font-bold text-pine"><Money value={money.atRiskValue} /></p>
+            </div>
+          </div>
+        </Card>
+      ) : null}
 
       <section className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         <Card>

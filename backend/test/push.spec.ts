@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SalehService } from '../src/saleh/saleh.service';
 import { MemoryRepository } from '../src/store/memory.repository';
-import { DEMO_STORE_ID } from '../src/store/seed';
+import { TEST_STORE_ID } from '../src/store/seed';
 import { AuthUser } from '../src/store/types';
 
 const demoUser: AuthUser = {
-  id: DEMO_STORE_ID,
+  id: TEST_STORE_ID,
   storeName: 'سوبر ماركت النور',
   storeType: 'shop',
-  email: 'demo@saleh.local',
+  email: 'fixture@saleh.invalid',
 };
 
 const sub = {
@@ -35,7 +35,7 @@ describe('تنبيهات التطبيق (Web Push)', () => {
     const second = await service.subscribePush(demoUser, { ...sub, userAgent: 'new-agent' });
     expect(second.pushDevices).toBe(1);
 
-    const settings = await service.getSettings(DEMO_STORE_ID);
+    const settings = await service.getSettings(TEST_STORE_ID);
     expect(settings.channels.push).toBe(true);
     expect(settings.pushDevices).toBe(1);
     expect(settings.pushConfigured).toBe(false);
@@ -47,7 +47,7 @@ describe('تنبيهات التطبيق (Web Push)', () => {
     const res = await service.testPush(demoUser);
     expect(res.status).toBe('queued_no_provider');
 
-    const deliveries = await service.deliveries(DEMO_STORE_ID);
+    const deliveries = await service.deliveries(TEST_STORE_ID);
     expect(deliveries.some((d) => d.channel === 'push' && d.status === 'queued_no_provider')).toBe(
       true,
     );
@@ -67,7 +67,7 @@ describe('تنبيهات التطبيق (Web Push)', () => {
     expect(removed.removed).toBe(true);
     expect(removed.pushDevices).toBe(0);
 
-    await service.updateSettings(DEMO_STORE_ID, {
+    await service.updateSettings(TEST_STORE_ID, {
       alertDays: [7, 3, 1],
       channels: { telegram: false, email: true, whatsapp: false, push: false },
     });

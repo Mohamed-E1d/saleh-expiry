@@ -150,6 +150,11 @@ export class SalehService {
     return { ok: true, service: 'saleh-api', storage: this.store.storage };
   }
 
+  private cleanDate(value?: string): string | undefined {
+    // بيانات قديمة اتكتبت 1970-01-01 مكان «مفيش تاريخ» — بتتعامل كأنها مش موجودة.
+    return value && value.slice(0, 10) > '1970-01-01' ? value : undefined;
+  }
+
   private toBatchView(batch: Batch, product: Product | undefined, today: string): BatchView {
     const days = daysLeft(batch.expiryDate, today);
     return {
@@ -164,8 +169,8 @@ export class SalehService {
       qty: batch.qty,
       initialQty: batch.initialQty,
       expiryDate: batch.expiryDate,
-      productionDate: batch.productionDate,
-      receivedDate: batch.receivedDate,
+      productionDate: this.cleanDate(batch.productionDate),
+      receivedDate: this.cleanDate(batch.receivedDate),
       supplierName: batch.supplierName,
       courierName: batch.courierName,
       purchasePrice: batch.purchasePrice,
@@ -185,6 +190,22 @@ export class SalehService {
       this.store.listProducts(storeId),
       this.store.listBatches(storeId),
     ]);
+    // تنضيف فعلي للتواريخ القديمة 1970 في الداتا نفسها، مش إخفاء في العرض بس.
+    await Promise.all(
+      batches
+        .filter(
+          (b) =>
+            (b.productionDate && !this.cleanDate(b.productionDate)) ||
+            (b.receivedDate && !this.cleanDate(b.receivedDate)),
+        )
+        .map(async (b) => {
+          const patch: Partial<Batch> = {};
+          if (b.productionDate && !this.cleanDate(b.productionDate)) patch.productionDate = undefined;
+          if (b.receivedDate && !this.cleanDate(b.receivedDate)) patch.receivedDate = undefined;
+          await this.store.updateBatch(storeId, b.id, patch).catch(() => null);
+          Object.assign(b, patch);
+        }),
+    );
     const byId = new Map(products.map((p) => [p.id, p]));
     const today = todayInCairo();
     return batches
@@ -195,12 +216,15 @@ export class SalehService {
   // ---------- الداشبورد (أرقام متسقة مع صفحة التنبيهات) ----------
 
   async dashboard(storeId: string) {
-    const [products, views, settings] = await Promise.all([
+    const [products, views, settings, allMovements] = await Promise.all([
       this.store.listProducts(storeId),
       this.batchViews(storeId),
       this.store.getSettings(storeId),
+      this.movementViews(storeId),
     ]);
     const today = todayInCairo();
+    const monthPrefix = today.slice(0, 7);
+    const monthMovements = allMovements.filter((m) => m.createdAt.slice(0, 7) === monthPrefix);
     const chart14 = Array.from({ length: 14 }, (_, i) => {
       const date = addDays(today, i);
       return { date, count: views.filter((v) => v.expiryDate.slice(0, 10) === date).length };
@@ -227,6 +251,7 @@ export class SalehService {
       },
       chart14,
       // نفس دفعات التنبيهات مرتّبة بالأولوية (منتهي الأول ثم الأقرب انتهاءً) لحد 10.
+      money: { month: monthPrefix, ...this.moneySummary(monthMovements, views.reduce((sum, v) => sum + v.atRiskValue, 0)) },
       urgent: alerts
         .slice(0, 10)
         .map((a) => viewById.get(a.batchId))
@@ -314,14 +339,14 @@ export class SalehService {
     const existing = await this.store.getProduct(storeId, id);
     if (!existing) throw new NotFoundException('المنتج غير موجود');
     if (dto.name !== undefined) await this.assertProductNameAvailable(storeId, dto.name, id);
-    const barcode = dto.barcode === undefined ? undefined : dto.barcode.trim() || undefined;
+    const barcode = dto.barcode == null ? undefined : dto.barcode.trim() || undefined;
     if (barcode) await this.assertBarcodeAvailable(storeId, barcode, id);
     const patch: Partial<Product> = {};
     if (dto.name !== undefined) patch.name = dto.name.trim();
     if (dto.category !== undefined) patch.category = dto.category.trim();
     if (dto.unit !== undefined) patch.unit = dto.unit.trim();
     if (dto.barcode !== undefined) patch.barcode = barcode;
-    if (dto.imageUrl !== undefined) patch.imageUrl = dto.imageUrl.trim() || undefined;
+    if (dto.imageUrl !== undefined) patch.imageUrl = dto.imageUrl?.trim() || undefined;
     await this.store.updateProduct(storeId, id, patch);
     return (await this.listProducts(storeId)).find((p) => p.id === id);
   }
@@ -451,7 +476,7 @@ export class SalehService {
       await this.assertBatchCodeAvailable(storeId, existing.productId, dto.batchCode, id);
     }
     const patch: Partial<Batch> = {};
-    if (dto.batchCode !== undefined) patch.batchCode = dto.batchCode.trim() || undefined;
+    if (dto.batchCode !== undefined) patch.batchCode = dto.batchCode?.trim() || undefined;
     if (dto.qty !== undefined) patch.qty = dto.qty;
     if (dto.expiryDate !== undefined) patch.expiryDate = new Date(dto.expiryDate).toISOString();
     if (dto.productionDate !== undefined) {
@@ -464,8 +489,8 @@ export class SalehService {
         ? new Date(dto.receivedDate).toISOString()
         : undefined;
     }
-    if (dto.supplierName !== undefined) patch.supplierName = dto.supplierName.trim() || undefined;
-    if (dto.courierName !== undefined) patch.courierName = dto.courierName.trim() || undefined;
+    if (dto.supplierName !== undefined) patch.supplierName = dto.supplierName?.trim() || undefined;
+    if (dto.courierName !== undefined) patch.courierName = dto.courierName?.trim() || undefined;
     if (dto.purchasePrice !== undefined) patch.purchasePrice = dto.purchasePrice;
     if (dto.salePrice !== undefined) patch.salePrice = dto.salePrice;
     if (dto.location !== undefined) patch.location = dto.location.trim();
@@ -788,6 +813,30 @@ export class SalehService {
   /** قراءة التنبيهات بس — من غير أي إرسال أو تسجيل (الإرسال من الزرار والكرون بس). */
   async alerts(user: AuthUser) {
     return this.computeAlerts(user.id);
+  }
+
+  /** الدفعات المكتومة — عشان فك الكتم يبقى له مكان واضح ويرجع التنبيه. */
+  async mutedAlerts(user: AuthUser) {
+    const views = await this.batchViews(user.id);
+    return views.filter((v) => v.alertsMuted && v.qty > 0);
+  }
+
+  /** فلوس الفترة: قيمة البيع والتلف والمرتجع والتسويات من الحركات نفسها. */
+  private moneySummary(movements: MovementView[], atRiskValue: number) {
+    const sum = (type: MovementType) =>
+      round2(movements.filter((m) => m.type === type).reduce((a, m) => a + Math.abs(m.value), 0));
+    return {
+      salesValue: sum('sale'),
+      wasteValue: sum('waste'),
+      returnValue: sum('return'),
+      adjustmentValue: round2(
+        movements.filter((m) => m.type === 'adjustment').reduce((a, m) => a + m.value, 0),
+      ),
+      inboundValue: sum('inbound'),
+      atRiskValue: round2(atRiskValue),
+      // «الشهر ده كلّفني كام» = تلف + مرتجع للمورد
+      lossValue: round2(sum('waste') + sum('return')),
+    };
   }
 
   /** سجل الإرسال الموحّد (إيميل + تيليجرام) — الأحدث أولًا. */
@@ -1397,6 +1446,7 @@ export class SalehService {
         .filter((v) => v.atRiskValue > 0)
         .sort((a, b) => b.atRiskValue - a.atRiskValue)
         .slice(0, 5),
+      money: this.moneySummary(filtered, views.reduce((sum, v) => sum + v.atRiskValue, 0)),
       movements: movementTotals,
       movementsCount: filtered.length,
       recentMovements: filtered.slice(0, 10),

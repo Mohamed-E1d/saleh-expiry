@@ -19,7 +19,7 @@ import { STORE } from './store/types';
     {
       provide: STORE,
       // MONGODB_URI موجود → MongoDB حقيقي بـ Mongoose.
-      // مش موجود → memory-demo بحساب ديمو وبيانات تجريبية مزروعة (للايف المجاني).
+      // مش موجود → memory مؤقت فاضي (مفيش حساب عرض).
       useFactory: () => {
         const uri = process.env.MONGODB_URI?.trim();
         return uri ? new MongoRepository(uri) : new MemoryRepository();

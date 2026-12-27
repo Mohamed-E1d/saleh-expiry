@@ -2,7 +2,7 @@ import type { BatchStatus, StoreType } from './api';
 
 /** تاريخ DD/MM/YYYY — بيقرأ الجزء التاريخي بس عشان المنطقة الزمنية ما تزوّدش/تنقّص يوم */
 export function fmtDate(value?: string | null): string {
-  if (!value) return '—';
+  if (!value || value.slice(0, 10) <= '1970-01-01') return '—';
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (m) return `${m[3]}/${m[2]}/${m[1]}`;
   const d = new Date(value);
@@ -98,7 +98,7 @@ export const MOVEMENT_CHIP: Record<string, string> = {
 
 /** تاريخ ووقت DD/MM/YYYY HH:MM */
 export function fmtDateTime(value?: string | null): string {
-  if (!value) return '—';
+  if (!value || value.slice(0, 10) <= '1970-01-01') return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return fmtDate(value);
   const hh = String(d.getHours()).padStart(2, '0');

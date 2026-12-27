@@ -1,6 +1,6 @@
 /* صالِح — Service Worker: تثبيت PWA + كاش للملفات الثابتة + تنبيهات Push.
    البيانات (/api) دايمًا من الشبكة ومش بتتكاش أبدًا. */
-const CACHE = 'saleh-v1';
+const CACHE = 'saleh-v2';
 const PRECACHE = [
   '/offline',
   '/manifest.webmanifest',
@@ -14,7 +14,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      // كل ملف لوحده: ملف واحد ناقص ما يضربش تثبيت الـ service worker كله.
+      .then((cache) => Promise.allSettled(PRECACHE.map((url) => cache.add(url))))
       .then(() => self.skipWaiting()),
   );
 });

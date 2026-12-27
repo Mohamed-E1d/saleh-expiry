@@ -90,6 +90,9 @@ export default function AlertsPage() {
   const settingsState = useApi((signal) => api.settings(signal), []);
   const deliveriesState = useApi((signal) => api.deliveries(signal), []);
   const dashboardState = useApi((signal) => api.dashboard(signal), []);
+  const mutedState = useApi((signal) => api.mutedAlerts(signal), []);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const [unmutedIds, setUnmutedIds] = useState<Set<string>>(new Set());
 
   const [draft, setDraft] = useState<Settings | null>(null);
   const [chatId, setChatId] = useState('');
@@ -205,6 +208,9 @@ export default function AlertsPage() {
       });
       setChatId(saved.telegramChatId ?? chatId);
       settingsState.reload();
+      alertsState.reload();
+      dashboardState.reload();
+      mutedState.reload();
       setSaveSuccess('اتحفظت إعدادات التنبيهات');
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'حصل خطأ — حاول تاني');
@@ -237,18 +243,35 @@ export default function AlertsPage() {
   async function toggleMute(batchId: string, muted: boolean) {
     setMutingId(batchId);
     setMuteError(null);
+    // تحديث فوري في الشاشة قبل ما إعادة الجلب ترجع
+    if (muted) setHiddenIds((prev) => new Set(prev).add(batchId));
+    else setUnmutedIds((prev) => new Set(prev).add(batchId));
     try {
       await api.muteBatchAlerts(batchId, muted);
       alertsState.reload();
       dashboardState.reload();
+      mutedState.reload();
     } catch (err) {
+      if (muted)
+        setHiddenIds((prev) => {
+          const next = new Set(prev);
+          next.delete(batchId);
+          return next;
+        });
+      else
+        setUnmutedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(batchId);
+          return next;
+        });
       setMuteError(err instanceof Error ? err.message : 'حصل خطأ — حاول تاني');
     } finally {
       setMutingId(null);
     }
   }
 
-  const alerts = alertsState.data ?? [];
+  const alerts = (alertsState.data ?? []).filter((a) => !hiddenIds.has(a.batchId));
+  const mutedBatches = (mutedState.data ?? []).filter((b) => !unmutedIds.has(b.id));
   // نفس مصدر البادج والداشبورد
   const alertCount = dashboardState.data?.kpis.alerts ?? alerts.length;
   const deliveries = deliveriesState.data ?? [];
@@ -361,6 +384,44 @@ export default function AlertsPage() {
               );
             })
           )}
+
+          {mutedBatches.length > 0 ? (
+            <Card className="mt-4">
+              <h3 className="mb-1 flex items-center gap-2 text-[17px] font-bold text-pine">
+                <BellOff size={18} /> دفعات مكتومة التنبيهات
+              </h3>
+              <p className="mb-3 text-[13px] leading-6 text-gray-500">
+                الدفعات دي مش بتظهر في التنبيهات ولا بتتبعت في الملخص — فك الكتم يرجّعها فورًا.
+              </p>
+              {mutedBatches.map((batch) => (
+                <div
+                  key={batch.id}
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-3 last:border-none"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <ProductThumb name={batch.productName} imageUrl={batch.imageUrl} />
+                    <div className="min-w-0">
+                      <h4 className="truncate font-bold">{batch.productName}</h4>
+                      <p className="mt-0.5 text-[13px] text-gray-400">
+                        {batch.batchCode ? <>دفعة <Num>{batch.batchCode}</Num> · </> : 'من غير كود · '}
+                        متبقي <Num>{fmtNum(batch.qty)}</Num> {batch.unit} · ينتهي{' '}
+                        <Num>{fmtDate(batch.expiryDate)}</Num> ({daysLeftLabel(batch.daysLeft)})
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={mutingId === batch.id}
+                    onClick={() => toggleMute(batch.id, false)}
+                    className={btnSmall}
+                  >
+                    <BellRing size={14} />
+                    {mutingId === batch.id ? 'جاري فك الكتم…' : 'فك الكتم'}
+                  </button>
+                </div>
+              ))}
+            </Card>
+          ) : null}
 
           <Card className="mt-4">
             <h3 className="mb-2 text-[17px] font-bold text-pine">سجل آخر الإرسالات</h3>

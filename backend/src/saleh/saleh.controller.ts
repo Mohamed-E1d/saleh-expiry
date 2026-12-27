@@ -170,6 +170,12 @@ export class SalehController {
     return this.service.alerts(user);
   }
 
+  /** الدفعات المكتومة تنبيهاتها — لفك الكتم. */
+  @Get('alerts/muted')
+  mutedAlerts(@CurrentUser() user: AuthUser) {
+    return this.service.mutedAlerts(user);
+  }
+
   /** سجل الإرسال الموحّد (إيميل + تيليجرام). */
   @Get('alerts/deliveries')
   deliveries(@CurrentUser() user: AuthUser) {

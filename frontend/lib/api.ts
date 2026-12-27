@@ -43,7 +43,19 @@ export interface Batch {
   alertsMuted?: boolean;
 }
 
+export interface MoneySummary {
+  month?: string;
+  salesValue: number;
+  wasteValue: number;
+  returnValue: number;
+  adjustmentValue: number;
+  inboundValue: number;
+  atRiskValue: number;
+  lossValue: number;
+}
+
 export interface DashboardData {
+  money?: MoneySummary;
   kpis: {
     products: number;
     batches: number;
@@ -109,6 +121,7 @@ export interface ReportsData {
   atRiskValue: number;
   topAtRisk: Batch[];
   movements: Movement[] | Record<string, number>;
+  money?: MoneySummary;
   movementsCount?: number;
   recentMovements?: Movement[];
 }
@@ -222,6 +235,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!res.ok) throw new ApiError(extractMessage(body, res.status));
+  // أي تعديل ناجح يحدّث بادج التنبيهات فورًا من غير ريفريش.
+  if (init?.method && init.method !== 'GET' && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('saleh:data-changed'));
+  }
   return body as T;
 }
 
@@ -426,6 +443,9 @@ export const api = {
 
   alerts: async (signal?: AbortSignal) =>
     asList<AlertItem>(await request('/api/v1/alerts', { signal })),
+
+  mutedAlerts: async (signal?: AbortSignal) =>
+    asList<Batch>(await request('/api/v1/alerts/muted', { signal })),
 
   sendAlertsEmail: async (): Promise<SendResult> =>
     asObject<SendResult>(await request('/api/v1/alerts/send-email', { method: 'POST' })),

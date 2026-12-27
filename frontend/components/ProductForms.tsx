@@ -508,108 +508,130 @@ function BatchFields({
   setDraft,
   errors,
   qtyLabel,
+  detailsOpen = false,
 }: {
   draft: BatchDraft;
   setDraft: (d: BatchDraft) => void;
   errors: Record<string, string | null>;
   qtyLabel: string;
+  detailsOpen?: boolean;
 }) {
   const set = (patch: Partial<BatchDraft>) => setDraft({ ...draft, ...patch });
+  const hasDetailErrors = Boolean(
+    errors.productionDate || errors.receivedDate || errors.purchasePrice || errors.salePrice,
+  );
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="كود الدفعة (اختياري)" error={errors.batchCode}>
-        <input
-          className={`${inputCls} num`}
-          value={draft.batchCode}
-          onChange={(e) => set({ batchCode: e.target.value })}
-          placeholder="B-1042 — سيبه فاضي لو مفيش كود"
-        />
-      </Field>
-      <Field label={qtyLabel} required error={errors.qty}>
-        <input
-          className={inputCls}
-          value={draft.qty}
-          onChange={(e) => set({ qty: e.target.value })}
-          type="number"
-          step="any"
-          inputMode="decimal"
-          placeholder="120"
-        />
-      </Field>
-      <Field label="تاريخ الانتهاء" required error={errors.expiryDate} hint="DD/MM/YYYY">
-        <DateField
-          value={draft.expiryDate}
-          ariaLabel="تاريخ الانتهاء"
-          onChange={(iso, raw) => set({ expiryDate: iso, expiryText: raw })}
-        />
-      </Field>
-      <Field label="تاريخ الإنتاج (اختياري)" error={errors.productionDate} hint="DD/MM/YYYY">
-        <DateField
-          value={draft.productionDate}
-          ariaLabel="تاريخ الإنتاج"
-          onChange={(iso, raw) => set({ productionDate: iso, productionText: raw })}
-        />
-      </Field>
-      <Field label="تاريخ نزول الدفعة (اختياري)" error={errors.receivedDate} hint="DD/MM/YYYY">
-        <DateField
-          value={draft.receivedDate}
-          ariaLabel="تاريخ نزول الدفعة"
-          onChange={(iso, raw) => set({ receivedDate: iso, receivedText: raw })}
-        />
-      </Field>
-      <Field label="الشركة الموردة (اختياري)" error={errors.supplierName}>
-        <input
-          className={inputCls}
-          value={draft.supplierName}
-          onChange={(e) => set({ supplierName: e.target.value })}
-          placeholder="مثال: شركة النور للألبان"
-        />
-      </Field>
-      <Field label="المندوب (اختياري)" error={errors.courierName}>
-        <input
-          className={inputCls}
-          value={draft.courierName}
-          onChange={(e) => set({ courierName: e.target.value })}
-          placeholder="اسم المندوب اللي سلّم الدفعة"
-        />
-      </Field>
-      <Field label="سعر الشراء (للوحدة)" required error={errors.purchasePrice}>
-        <input
-          className={inputCls}
-          value={draft.purchasePrice}
-          onChange={(e) => set({ purchasePrice: e.target.value })}
-          type="number"
-          step="any"
-          inputMode="decimal"
-          placeholder="15"
-        />
-      </Field>
-      <Field label="سعر البيع (للوحدة)" required error={errors.salePrice}>
-        <input
-          className={inputCls}
-          value={draft.salePrice}
-          onChange={(e) => set({ salePrice: e.target.value })}
-          type="number"
-          step="any"
-          inputMode="decimal"
-          placeholder="20"
-        />
-      </Field>
-      <div className="sm:col-span-2">
-        <Field
-          label="المكان"
-          required
-          error={errors.location}
-          hint="الرف أو المخزن أو الفرع اللي الدفعة فيه"
-        >
+    <div className="flex flex-col gap-4">
+      {/* الأساسي بس ظاهر: الانتهاء والكمية — استلام شحنة في ثواني */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="تاريخ الانتهاء" required error={errors.expiryDate} hint="DD/MM/YYYY أو اختار الشهر/السنة تحت">
+          <DateField
+            value={draft.expiryDate}
+            ariaLabel="تاريخ الانتهاء"
+            autoFocus
+            onChange={(iso, raw) => set({ expiryDate: iso, expiryText: raw })}
+          />
+          <input
+            type="month"
+            aria-label="اختيار سريع: شهر وسنة الانتهاء"
+            className={`${inputCls} num mt-2`}
+            value={draft.expiryDate ? draft.expiryDate.slice(0, 7) : ''}
+            onChange={(e) => {
+              const [y, m] = e.target.value.split('-').map(Number);
+              if (!y || !m) return;
+              const lastDay = new Date(y, m, 0).getDate();
+              const iso = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+              set({ expiryDate: iso, expiryText: '' });
+            }}
+          />
+        </Field>
+        <Field label={qtyLabel} required error={errors.qty}>
           <input
             className={inputCls}
-            value={draft.location}
-            onChange={(e) => set({ location: e.target.value })}
-            placeholder="مثال: ثلاجة الألبان — رف 2"
+            value={draft.qty}
+            onChange={(e) => set({ qty: e.target.value })}
+            type="number"
+            step="any"
+            inputMode="decimal"
+            placeholder="120"
           />
         </Field>
       </div>
+      <details open={detailsOpen || hasDetailErrors} className="rounded-[14px] border border-line bg-cream/60 px-4 py-3">
+        <summary className="cursor-pointer font-bold text-pine">
+          تفاصيل إضافية (اختياري) — كود الدفعة، الأسعار، المكان، المورد…
+        </summary>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="كود الدفعة (اختياري)" error={errors.batchCode}>
+            <input
+              className={`${inputCls} num`}
+              value={draft.batchCode}
+              onChange={(e) => set({ batchCode: e.target.value })}
+              placeholder="B-1042 — سيبه فاضي لو مفيش كود"
+            />
+          </Field>
+          <Field label="المكان (اختياري)" error={errors.location} hint="الرف أو المخزن — الافتراضي «المحل»">
+            <input
+              className={inputCls}
+              value={draft.location}
+              onChange={(e) => set({ location: e.target.value })}
+              placeholder="مثال: ثلاجة الألبان — رف 2"
+            />
+          </Field>
+          <Field label="سعر الشراء (للوحدة، اختياري)" error={errors.purchasePrice}>
+            <input
+              className={inputCls}
+              value={draft.purchasePrice}
+              onChange={(e) => set({ purchasePrice: e.target.value })}
+              type="number"
+              step="any"
+              inputMode="decimal"
+              placeholder="15"
+            />
+          </Field>
+          <Field label="سعر البيع (للوحدة، اختياري)" error={errors.salePrice}>
+            <input
+              className={inputCls}
+              value={draft.salePrice}
+              onChange={(e) => set({ salePrice: e.target.value })}
+              type="number"
+              step="any"
+              inputMode="decimal"
+              placeholder="20"
+            />
+          </Field>
+          <Field label="تاريخ الإنتاج (اختياري)" error={errors.productionDate} hint="DD/MM/YYYY">
+            <DateField
+              value={draft.productionDate}
+              ariaLabel="تاريخ الإنتاج"
+              onChange={(iso, raw) => set({ productionDate: iso, productionText: raw })}
+            />
+          </Field>
+          <Field label="تاريخ نزول الدفعة (اختياري)" error={errors.receivedDate} hint="DD/MM/YYYY">
+            <DateField
+              value={draft.receivedDate}
+              ariaLabel="تاريخ نزول الدفعة"
+              onChange={(iso, raw) => set({ receivedDate: iso, receivedText: raw })}
+            />
+          </Field>
+          <Field label="الشركة الموردة (اختياري)" error={errors.supplierName}>
+            <input
+              className={inputCls}
+              value={draft.supplierName}
+              onChange={(e) => set({ supplierName: e.target.value })}
+              placeholder="مثال: شركة النور للألبان"
+            />
+          </Field>
+          <Field label="المندوب (اختياري)" error={errors.courierName}>
+            <input
+              className={inputCls}
+              value={draft.courierName}
+              onChange={(e) => set({ courierName: e.target.value })}
+              placeholder="اسم المندوب اللي سلّم الدفعة"
+            />
+          </Field>
+        </div>
+      </details>
     </div>
   );
 }
@@ -621,9 +643,9 @@ function validateBatch(draft: BatchDraft, qtyAllowZero = false) {
     expiryDate: dateError(draft.expiryDate, draft.expiryText, 'تاريخ الانتهاء'),
     productionDate: dateError(draft.productionDate, draft.productionText, 'تاريخ الإنتاج', false),
     receivedDate: dateError(draft.receivedDate, draft.receivedText, 'تاريخ نزول الدفعة', false),
-    purchasePrice: positiveNumberError(draft.purchasePrice, 'سعر الشراء', { allowZero: true }),
-    salePrice: positiveNumberError(draft.salePrice, 'سعر البيع', { allowZero: true }),
-    location: requiredError(draft.location, 'المكان'),
+    purchasePrice: draft.purchasePrice.trim() ? positiveNumberError(draft.purchasePrice, 'سعر الشراء', { allowZero: true }) : null,
+    salePrice: draft.salePrice.trim() ? positiveNumberError(draft.salePrice, 'سعر البيع', { allowZero: true }) : null,
+    location: null,
   };
   if (
     !errors.expiryDate &&
@@ -701,9 +723,9 @@ export function BatchFormModal({
         ...(draft.receivedDate ? { receivedDate: draft.receivedDate } : {}),
         ...(draft.supplierName.trim() ? { supplierName: draft.supplierName.trim() } : {}),
         ...(draft.courierName.trim() ? { courierName: draft.courierName.trim() } : {}),
-        purchasePrice: Number(draft.purchasePrice),
-        salePrice: Number(draft.salePrice),
-        location: draft.location.trim(),
+        purchasePrice: Number(draft.purchasePrice) || 0,
+        salePrice: Number(draft.salePrice) || 0,
+        location: draft.location.trim() || 'المحل',
       });
       const product = products.find((p) => p.id === productId);
       onDone(`اتسجّلت دفعة${draft.batchCode.trim() ? ` ${draft.batchCode.trim()}` : ''} من «${product?.name ?? ''}»`);
@@ -795,9 +817,9 @@ export function EditBatchModal({
         receivedDate: draft.receivedDate || null,
         supplierName: draft.supplierName.trim(),
         courierName: draft.courierName.trim(),
-        purchasePrice: Number(draft.purchasePrice),
-        salePrice: Number(draft.salePrice),
-        location: draft.location.trim(),
+        purchasePrice: Number(draft.purchasePrice) || 0,
+        salePrice: Number(draft.salePrice) || 0,
+        location: draft.location.trim() || 'المحل',
       });
       onDone(`اتعدّلت دفعة${draft.batchCode.trim() ? ` ${draft.batchCode.trim()}` : ''} من «${batch.productName}»`);
     } catch (err) {
@@ -816,7 +838,7 @@ export function EditBatchModal({
         <p>خد بالك: تعديل الكمية أو تاريخ الانتهاء بيتسجّل في سجل الحركات كتسوية، مش بيعدي بصمت.</p>
       </div>
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <BatchFields draft={draft} setDraft={setDraft} errors={errors} qtyLabel="الكمية المتبقية" />
+        <BatchFields draft={draft} setDraft={setDraft} errors={errors} qtyLabel="الكمية المتبقية" detailsOpen />
         <FormError message={error} />
         <FormActions submitting={submitting} submitLabel="احفظ التعديل" onClose={onClose} />
       </form>
@@ -953,14 +975,18 @@ type MovementKind = (typeof MOVEMENT_TYPES)[number]['value'];
 
 export function MovementFormModal({
   batch,
+  initialType,
   onClose,
   onDone,
 }: {
   batch: Batch;
+  initialType?: MovementKind;
   onClose: () => void;
   onDone: Done;
 }) {
-  const [type, setType] = useState<MovementKind>(batch.status === 'expired' ? 'waste' : 'sale');
+  const [type, setType] = useState<MovementKind>(
+    initialType ?? (batch.status === 'expired' ? 'waste' : 'sale'),
+  );
   const [qty, setQty] = useState('');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
@@ -1000,7 +1026,7 @@ export function MovementFormModal({
   }
 
   return (
-    <Modal title="حركة على الدفعة" onClose={onClose}>
+    <Modal title={type === 'waste' ? 'تسجيل تلف' : 'حركة على الدفعة'} onClose={onClose}>
       <p className="mb-5 text-sm leading-7 text-gray-500">
         {batch.productName}{batch.batchCode ? <> — دفعة <Num>{batch.batchCode}</Num></> : null}، متبقي{' '}
         <Num>{fmtNum(batch.qty)}</Num> {batch.unit}، تنتهي <Num>{fmtDate(batch.expiryDate)}</Num>.

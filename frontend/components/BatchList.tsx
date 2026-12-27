@@ -32,13 +32,19 @@ export function BatchRow({ batch, showValue = false }: { batch: Batch; showValue
       </div>
       <div className="flex flex-none flex-col items-end gap-1.5">
         <Chip className={meta.chip}>{daysLeftLabel(batch.daysLeft)}</Chip>
+        <Link
+          href={`/products?q=${encodeURIComponent(batch.barcode || batch.batchCode || batch.productName)}`}
+          className="text-xs font-bold text-brand-dark underline-offset-2 hover:underline"
+        >
+          بيع / تلف / عرض
+        </Link>
         {batch.offerDiscount ? (
           <span className="text-xs font-bold text-lime-700">
             عرض <Num>{fmtNum(batch.offerDiscount)}%</Num> شغّال
           </span>
         ) : batch.discountSuggestion ? (
           <Link
-            href="/products"
+            href={`/products?q=${encodeURIComponent(batch.barcode || batch.batchCode || batch.productName)}`}
             className="text-xs font-bold text-lime-700 underline-offset-2 hover:underline"
           >
             اقتراح عرض <Num>{fmtNum(batch.discountSuggestion)}%</Num>

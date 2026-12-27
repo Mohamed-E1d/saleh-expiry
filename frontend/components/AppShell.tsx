@@ -44,12 +44,21 @@ export default function AppShell({ user, children }: { user: User; children: Rea
 
   // رقم التنبيهات من نفس مصدر الداشبورد وصفحة التنبيهات: kpis.alerts
   useEffect(() => {
-    const controller = new AbortController();
-    api
-      .dashboard(controller.signal)
-      .then((d) => setAlertCount(d.kpis.alerts ?? d.urgent.length))
-      .catch(() => setAlertCount(null));
-    return () => controller.abort();
+    let controller = new AbortController();
+    const refresh = () => {
+      controller.abort();
+      controller = new AbortController();
+      api
+        .dashboard(controller.signal)
+        .then((d) => setAlertCount(d.kpis.alerts ?? d.urgent.length))
+        .catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener('saleh:data-changed', refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener('saleh:data-changed', refresh);
+    };
   }, [pathname]);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
