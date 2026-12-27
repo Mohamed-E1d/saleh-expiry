@@ -721,9 +721,9 @@ describe('إصلاحات التقييم — سيرفس', () => {
       const dash = await saleh.dashboard(user.id);
       expect(dash.kpis.alerts).toBe(alerts.length);
       expect(dash.kpis.alerts).toBe(3);
-      expect(dash.kpis.expiringSoon).toBe(2);
+      expect(dash.kpis.expiringSoon).toBe(3); // الكتم بيخفي التنبيه بس مش الدفعة من الداشبورد
       expect(dash.kpis.alertThreshold).toBe(7);
-      expect(dash.urgent.map((b) => b.id)).toEqual(alerts.map((a) => a.batchId));
+      expect(dash.urgent.map((b) => b.batchCode)).toEqual(['EXP', 'D1', 'MUTED', 'D6']);
       expect(dash.urgent[0].batchCode).toBe('EXP');
 
       await saleh.updateSettings(user.id, {

@@ -477,7 +477,7 @@ export default function AlertsPage() {
                         {d.alertCount !== undefined ? (
                           <> · <Num>{fmtNum(d.alertCount)}</Num> تنبيه</>
                         ) : null}
-                        {d.error ? <> · {d.error}</> : null}
+                        {d.error ? <> · {/only send testing|Resend|403|verify a domain/i.test(d.error) ? 'خدمة الإيميل لسه في وضع التجربة، محتاج دومين متحقق' : d.error}</> : null}
                       </p>
                     </div>
                     <span className="flex-none text-[13px] font-bold text-gray-400">
@@ -757,14 +757,6 @@ export default function AlertsPage() {
                 <p className="mt-2 text-[13px] leading-6 text-gray-400">
                   أي تعديل في القنوات أو Chat ID لازم يتحفظ قبل التجربة أو الإرسال عشان يشتغل.
                 </p>
-                <button
-                  type="button"
-                  onClick={saveSettings}
-                  disabled={saving}
-                  className={`${btnLime} mt-3 w-full`}
-                >
-                  {saving ? 'جاري الحفظ…' : 'احفظ إعدادات التنبيهات'}
-                </button>
               </>
             ) : null}
           </Card>

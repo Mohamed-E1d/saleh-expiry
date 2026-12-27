@@ -32,6 +32,7 @@ export function QuickMovementModal({
   const [batchId, setBatchId] = useState('');
   const [kind, setKind] = useState<Kind>('sale');
   const [qty, setQty] = useState('');
+  const [qtyUnit, setQtyUnit] = useState<'base' | 'pack'>('base');
   const [reason, setReason] = useState('');
   const [searching, setSearching] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -59,7 +60,15 @@ export function QuickMovementModal({
         api.batches({ q }),
       ]);
       const exact =
-        products.find((p) => (p.barcode ?? '') === q) ?? (products.length === 1 ? products[0] : null);
+        products.find((p) => (p.barcode ?? '') === q || (p.packBarcode ?? '') === q) ??
+        (products.length === 1 ? products[0] : null);
+      // مسح باركود الكرتونة يحرّك كرتونة كاملة تلقائيًا.
+      if (exact && (exact.packBarcode ?? '') === q && q) {
+        setQtyUnit('pack');
+        setQty('1');
+      } else {
+        setQtyUnit('base');
+      }
       if (!exact) {
         setProduct(null);
         setBatches([]);
@@ -155,17 +164,18 @@ export function QuickMovementModal({
     setError(null);
     try {
       if (kind === 'sale') {
-        await api.sellProduct(product.id, { qty: amount });
+        await api.sellProduct(product.id, { qty: amount, qtyUnit });
       } else {
         if (!batchId) throw new Error('اختار الدفعة الأول');
         await api.movement(batchId, {
           type: kind,
           qty: amount,
+          qtyUnit,
           ...(reason.trim() ? { reason: reason.trim() } : {}),
         });
       }
       const label = KINDS.find((k) => k.value === kind)?.label;
-      onDone(`اتسجّل ${label} ${fmtNum(amount)} ${product.unit} من «${product.name}»`);
+      onDone(`اتسجّل ${label} ${fmtNum(amount)} ${qtyUnit === 'pack' ? product.packUnit ?? 'كرتونة' : product.unit} من «${product.name}»`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'حصل خطأ — حاول تاني');
       setSubmitting(false);
@@ -261,7 +271,15 @@ export function QuickMovementModal({
           <p className="-mt-2 text-[13px] text-gray-500">البيع هيتخصم FEFO من الأقرب انتهاءً تلقائياً.</p>
         ) : null}
 
-        <Field label="الكمية" required>
+        {product?.unitsPerPack ? (
+          <Field label="الكمية بـ">
+            <select className={inputCls} value={qtyUnit} onChange={(e) => setQtyUnit(e.target.value as 'base' | 'pack')}>
+              <option value="base">{product.unit}</option>
+              <option value="pack">{product.packUnit ?? 'كرتونة'} ({fmtNum(product.unitsPerPack)} {product.unit})</option>
+            </select>
+          </Field>
+        ) : null}
+        <Field label="الكمية" required hint={qtyUnit === 'pack' && product && Number(qty) > 0 ? `= ${fmtNum(Number(qty) * (product.unitsPerPack ?? 1))} ${product.unit}` : undefined}>
           <input
             className={inputCls}
             value={qty}

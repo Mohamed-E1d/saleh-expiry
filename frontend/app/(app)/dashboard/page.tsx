@@ -6,7 +6,7 @@ import type React from 'react';
 import { ArrowLeftRight, Bell, CalendarClock, Package, PackageX, Plus, TriangleAlert, Wallet } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/useApi';
-import { fmtDayMonth, fmtNum, todayLabel } from '@/lib/format';
+import { daysPhrase, fmtDayMonth, fmtNum, todayLabel } from '@/lib/format';
 import { BatchRow } from '@/components/BatchList';
 import { QuickMovementModal } from '@/components/QuickMovement';
 import {
@@ -99,7 +99,7 @@ export default function DashboardPage() {
       href: '/products',
     },
     {
-      label: `هتنتهي خلال ${fmtNum(kpis.alertThreshold ?? 7)} أيام`,
+      label: `هتنتهي خلال ${daysPhrase(kpis.alertThreshold ?? 7)}`,
       value: <Num>{fmtNum(kpis.expiringSoon ?? kpis.expiring7)}</Num>,
       sub: 'محتاجة عروض أو تصريف',
       icon: CalendarClock,

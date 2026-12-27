@@ -33,7 +33,7 @@
 | Email | Resend |
 | Scheduling | Vercel Cron |
 | Hosting | Vercel · MongoDB Atlas |
-| Testing | Vitest — 75 اختبار باك إند |
+| Testing | Vitest — 80 اختبار باك إند |
 
 ## البنية
 

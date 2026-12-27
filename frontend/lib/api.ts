@@ -8,7 +8,10 @@ export interface Product {
   name: string;
   category: string;
   unit: string;
+  packUnit?: string | null;
+  unitsPerPack?: number | null;
   barcode?: string | null;
+  packBarcode?: string | null;
   imageUrl?: string | null;
   batchCount?: number;
   totalQty?: number;
@@ -22,11 +25,17 @@ export interface Batch {
   productName: string;
   category: string;
   unit: string;
+  packUnit?: string | null;
+  unitsPerPack?: number | null;
   barcode?: string | null;
+  packBarcode?: string | null;
   imageUrl?: string | null;
   batchCode?: string | null;
   qty: number;
   initialQty: number;
+  enteredQty?: number | null;
+  enteredUnit?: 'base' | 'pack' | null;
+  unitsPerPackSnapshot?: number | null;
   expiryDate: string;
   productionDate?: string | null;
   receivedDate?: string | null;
@@ -338,6 +347,9 @@ export const api = {
     category: string;
     unit: string;
     barcode?: string;
+    packUnit?: string;
+    unitsPerPack?: number;
+    packBarcode?: string;
     imageUrl?: string;
   }) =>
     asObject<Product>(
@@ -351,6 +363,9 @@ export const api = {
       category: string;
       unit: string;
       barcode?: string | null;
+      packUnit?: string | null;
+      unitsPerPack?: number | null;
+      packBarcode?: string | null;
       imageUrl?: string | null;
     },
   ) =>
@@ -363,7 +378,7 @@ export const api = {
 
   deleteProduct: (id: string) => request(`/api/v1/products/${enc(id)}`, { method: 'DELETE' }),
 
-  sellProduct: async (id: string, payload: { qty: number; note?: string }) =>
+  sellProduct: async (id: string, payload: { qty: number; note?: string; qtyUnit?: 'base' | 'pack' }) =>
     asObject<SellResult>(
       await request(`/api/v1/products/${enc(id)}/sell`, {
         method: 'POST',
@@ -386,6 +401,9 @@ export const api = {
     purchasePrice: number;
     salePrice: number;
     location: string;
+    qtyUnit?: 'base' | 'pack';
+    priceUnit?: 'base' | 'pack';
+    unitsPerPack?: number;
   }) => request<Batch>('/api/v1/batches', { method: 'POST', body: JSON.stringify(payload) }),
 
   updateBatch: (
@@ -415,6 +433,7 @@ export const api = {
       qty: number;
       note?: string;
       reason?: string;
+      qtyUnit?: 'base' | 'pack';
     },
   ) =>
     request(`/api/v1/batches/${enc(batchId)}/movements`, {

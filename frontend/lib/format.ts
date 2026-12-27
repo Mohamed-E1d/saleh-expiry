@@ -32,12 +32,18 @@ export function todayLabel(): string {
 }
 
 /** وصف الأيام المتبقية بالعربي */
+export function daysPhrase(n: number): string {
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومين';
+  if (n >= 3 && n <= 10) return `${n} أيام`;
+  return `${n} يوم`;
+}
+
 export function daysLeftLabel(daysLeft: number): string {
   if (daysLeft < 0) {
     const n = Math.abs(daysLeft);
     if (n === 1) return 'انتهى من يوم';
-    if (n === 2) return 'انتهى من يومين';
-    return `انتهى من ${n} يوم`;
+    return `انتهى من ${daysPhrase(n)}`;
   }
   if (daysLeft === 0) return 'ينتهي النهارده';
   if (daysLeft === 1) return 'بكره';

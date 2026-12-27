@@ -219,6 +219,9 @@ interface ProductDraft {
   category: string;
   unit: string;
   barcode: string;
+  packUnit: string;
+  unitsPerPack: string;
+  packBarcode: string;
   imageUrl: string;
 }
 
@@ -260,7 +263,7 @@ function ProductFields({
             ))}
           </datalist>
         </Field>
-        <Field label="وحدة القياس" required error={errors.unit}>
+        <Field label="الوحدة الأساسية" required error={errors.unit}>
           <input
             className={inputCls}
             value={draft.unit}
@@ -275,6 +278,14 @@ function ProductFields({
           </datalist>
         </Field>
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="الكرتونة فيها كام وحدة؟ (اختياري)" hint="مثال: 12 — عشان تدخل بالكرتونة وتتحسب بالعبوة">
+          <input className={inputCls} value={draft.unitsPerPack} onChange={(e) => set({ unitsPerPack: e.target.value })} type="number" min="1" step="any" inputMode="decimal" placeholder="12" />
+        </Field>
+        <Field label="اسم وحدة التعبئة (اختياري)">
+          <input className={inputCls} value={draft.packUnit} onChange={(e) => set({ packUnit: e.target.value })} placeholder="كرتونة" />
+        </Field>
+      </div>
       <Field
         label="الباركود (اختياري)"
         hint="لو كتبته هتقدر تدوّر على المنتج بمسح أو كتابة الباركود"
@@ -286,6 +297,9 @@ function ProductFields({
           inputMode="numeric"
           placeholder="6221234567890"
         />
+      </Field>
+      <Field label="باركود الكرتونة (اختياري)" hint="مختلف عن باركود العبوة — مسحه بيحرّك كرتونة كاملة">
+        <input className={`${inputCls} num`} value={draft.packBarcode} onChange={(e) => set({ packBarcode: e.target.value })} inputMode="numeric" placeholder="6221234567891" />
       </Field>
       <ProductImageField
         name={draft.name}
@@ -317,6 +331,9 @@ export function ProductFormModal({
     category: '',
     unit: '',
     barcode: '',
+    packUnit: '',
+    unitsPerPack: '',
+    packBarcode: '',
     imageUrl: '',
   });
   const [errors, setErrors] = useState<ReturnType<typeof validateProduct>>({
@@ -341,6 +358,8 @@ export function ProductFormModal({
         category: draft.category.trim(),
         unit: draft.unit.trim(),
         ...(draft.barcode.trim() ? { barcode: draft.barcode.trim() } : {}),
+        ...(draft.unitsPerPack.trim() ? { unitsPerPack: Number(draft.unitsPerPack), packUnit: draft.packUnit.trim() || 'كرتونة' } : {}),
+        ...(draft.packBarcode.trim() ? { packBarcode: draft.packBarcode.trim() } : {}),
         ...(draft.imageUrl.trim() ? { imageUrl: draft.imageUrl.trim() } : {}),
       });
       onCreated({ ...product, name: product?.name ?? draft.name.trim() });
@@ -387,6 +406,9 @@ export function EditProductModal({
     category: product.category,
     unit: product.unit,
     barcode: product.barcode ?? '',
+    packUnit: product.packUnit ?? '',
+    unitsPerPack: product.unitsPerPack ? String(product.unitsPerPack) : '',
+    packBarcode: product.packBarcode ?? '',
     imageUrl: product.imageUrl ?? '',
   });
   const [errors, setErrors] = useState<ReturnType<typeof validateProduct>>({
@@ -411,6 +433,9 @@ export function EditProductModal({
         category: draft.category.trim(),
         unit: draft.unit.trim(),
         barcode: draft.barcode.trim() || null,
+        packUnit: draft.packUnit.trim() || null,
+        unitsPerPack: draft.unitsPerPack.trim() ? Number(draft.unitsPerPack) : null,
+        packBarcode: draft.packBarcode.trim() || null,
         imageUrl: draft.imageUrl.trim() || null,
       });
       onDone(`اتعدّل المنتج «${draft.name.trim()}»`);
@@ -501,6 +526,9 @@ interface BatchDraft {
   purchasePrice: string;
   salePrice: string;
   location: string;
+  qtyUnit: 'base' | 'pack';
+  priceUnit: 'base' | 'pack';
+  unitsPerPack: string;
 }
 
 function BatchFields({
@@ -509,12 +537,18 @@ function BatchFields({
   errors,
   qtyLabel,
   detailsOpen = false,
+  baseUnit = 'عبوة',
+  packUnit = 'كرتونة',
+  allowUnit = false,
 }: {
   draft: BatchDraft;
   setDraft: (d: BatchDraft) => void;
   errors: Record<string, string | null>;
   qtyLabel: string;
   detailsOpen?: boolean;
+  baseUnit?: string;
+  packUnit?: string;
+  allowUnit?: boolean;
 }) {
   const set = (patch: Partial<BatchDraft>) => setDraft({ ...draft, ...patch });
   const hasDetailErrors = Boolean(
@@ -557,6 +591,36 @@ function BatchFields({
           />
         </Field>
       </div>
+      {allowUnit ? (
+        <div className="rounded-[14px] border border-lime-200 bg-brand-soft/60 px-4 py-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="الكمية بـ">
+              <select className={inputCls} value={draft.qtyUnit} onChange={(e) => set({ qtyUnit: e.target.value as 'base' | 'pack' })}>
+                <option value="base">{baseUnit}</option>
+                <option value="pack">{packUnit}</option>
+              </select>
+            </Field>
+            <Field label="الأسعار لـ">
+              <select className={inputCls} value={draft.priceUnit} onChange={(e) => set({ priceUnit: e.target.value as 'base' | 'pack' })}>
+                <option value="base">{baseUnit} واحدة</option>
+                <option value="pack">{packUnit} كاملة</option>
+              </select>
+            </Field>
+            <Field label={`${packUnit} فيها كام ${baseUnit}؟`} error={errors.unitsPerPack}>
+              <input className={inputCls} value={draft.unitsPerPack} onChange={(e) => set({ unitsPerPack: e.target.value })} type="number" min="1" step="any" inputMode="decimal" placeholder="12" />
+            </Field>
+          </div>
+          {Number(draft.qty) > 0 && (draft.qtyUnit === 'base' || Number(draft.unitsPerPack) >= 1) ? (
+            <p className="mt-2 text-sm font-bold leading-7 text-lime-800" role="status">
+              معاينة: {fmtNum(Number(draft.qty))} {draft.qtyUnit === 'pack' ? packUnit : baseUnit}
+              {draft.qtyUnit === 'pack' ? <> = {fmtNum(Number(draft.qty) * Number(draft.unitsPerPack))} {baseUnit}</> : null}
+              {Number(draft.purchasePrice) > 0 ? (
+                <> · قيمة الشراء {fmtNum((Number(draft.qty) * (draft.qtyUnit === 'pack' ? Number(draft.unitsPerPack) : 1) * Number(draft.purchasePrice)) / (draft.priceUnit === 'pack' ? Number(draft.unitsPerPack) || 1 : 1))} ج.م</>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <details open={detailsOpen || hasDetailErrors} className="rounded-[14px] border border-line bg-cream/60 px-4 py-3">
         <summary className="cursor-pointer font-bold text-pine">
           تفاصيل إضافية (اختياري) — كود الدفعة، الأسعار، المكان، المورد…
@@ -647,6 +711,9 @@ function validateBatch(draft: BatchDraft, qtyAllowZero = false) {
     salePrice: draft.salePrice.trim() ? positiveNumberError(draft.salePrice, 'سعر البيع', { allowZero: true }) : null,
     location: null,
   };
+  if ((draft.qtyUnit === 'pack' || draft.priceUnit === 'pack') && !(Number(draft.unitsPerPack) >= 1)) {
+    errors.unitsPerPack = 'اكتب الكرتونة فيها كام عبوة عشان الحساب يبقى صح';
+  }
   if (
     !errors.expiryDate &&
     !errors.productionDate &&
@@ -700,10 +767,14 @@ export function BatchFormModal({
     purchasePrice: '',
     salePrice: '',
     location: '',
+    qtyUnit: 'base',
+    priceUnit: 'base',
+    unitsPerPack: products.find((p) => p.id === initialProductId)?.unitsPerPack ? String(products.find((p) => p.id === initialProductId)?.unitsPerPack) : '',
   });
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedProduct = products.find((p) => p.id === productId);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -726,6 +797,9 @@ export function BatchFormModal({
         purchasePrice: Number(draft.purchasePrice) || 0,
         salePrice: Number(draft.salePrice) || 0,
         location: draft.location.trim() || 'المحل',
+        qtyUnit: draft.qtyUnit,
+        priceUnit: draft.priceUnit,
+        ...(draft.unitsPerPack.trim() ? { unitsPerPack: Number(draft.unitsPerPack) } : {}),
       });
       const product = products.find((p) => p.id === productId);
       onDone(`اتسجّلت دفعة${draft.batchCode.trim() ? ` ${draft.batchCode.trim()}` : ''} من «${product?.name ?? ''}»`);
@@ -755,7 +829,11 @@ export function BatchFormModal({
           <select
             className={inputCls}
             value={productId}
-            onChange={(e) => setProductId(e.target.value)}
+            onChange={(e) => {
+              setProductId(e.target.value);
+              const p = products.find((x) => x.id === e.target.value);
+              setDraft({ ...draft, unitsPerPack: p?.unitsPerPack ? String(p.unitsPerPack) : draft.unitsPerPack });
+            }}
             autoFocus={!initialProductId}
           >
             {products.map((p) => (
@@ -765,7 +843,7 @@ export function BatchFormModal({
             ))}
           </select>
         </Field>
-        <BatchFields draft={draft} setDraft={setDraft} errors={errors} qtyLabel="الكمية اللي وصلت" />
+        <BatchFields draft={draft} setDraft={setDraft} errors={errors} qtyLabel="الكمية اللي وصلت" allowUnit baseUnit={selectedProduct?.unit ?? 'عبوة'} packUnit={selectedProduct?.packUnit ?? 'كرتونة'} />
         <FormError message={error} />
         <FormActions submitting={submitting} submitLabel="سجّل الدفعة" onClose={onClose} />
       </form>
@@ -796,6 +874,9 @@ export function EditBatchModal({
     purchasePrice: String(batch.purchasePrice),
     salePrice: String(batch.salePrice),
     location: batch.location ?? '',
+    qtyUnit: 'base',
+    priceUnit: 'base',
+    unitsPerPack: batch.unitsPerPack ? String(batch.unitsPerPack) : '',
   });
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -838,7 +919,7 @@ export function EditBatchModal({
         <p>خد بالك: تعديل الكمية أو تاريخ الانتهاء بيتسجّل في سجل الحركات كتسوية، مش بيعدي بصمت.</p>
       </div>
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <BatchFields draft={draft} setDraft={setDraft} errors={errors} qtyLabel="الكمية المتبقية" detailsOpen />
+        <BatchFields draft={draft} setDraft={setDraft} errors={errors} qtyLabel={`الكمية المتبقية (${batch.unit})`} detailsOpen baseUnit={batch.unit} packUnit={batch.packUnit ?? 'كرتونة'} />
         <FormError message={error} />
         <FormActions submitting={submitting} submitLabel="احفظ التعديل" onClose={onClose} />
       </form>
@@ -859,6 +940,7 @@ export function SellProductModal({
   onDone: Done;
 }) {
   const [qty, setQty] = useState('');
+  const [qtyUnit, setQtyUnit] = useState<'base' | 'pack'>('base');
   const [note, setNote] = useState('');
   const [qtyError, setQtyError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -870,7 +952,9 @@ export function SellProductModal({
   async function submit(e: FormEvent) {
     e.preventDefault();
     let err = positiveNumberError(qty, 'كمية البيع');
-    if (!err && available !== undefined && Number(qty) > available) {
+    const qtyBase = Number(qty) * (qtyUnit === 'pack' ? product.unitsPerPack ?? 1 : 1);
+    if (!err && qtyUnit === 'pack' && !product.unitsPerPack) err = 'حدد الكرتونة فيها كام عبوة في المنتج الأول';
+    if (!err && available !== undefined && qtyBase > available) {
       err = `الكمية أكبر من المتاح — المتبقي من «${product.name}» هو ${fmtNum(available)} ${product.unit} بس`;
     }
     setQtyError(err);
@@ -880,6 +964,7 @@ export function SellProductModal({
     try {
       const res = await api.sellProduct(product.id, {
         qty: Number(qty),
+        qtyUnit,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
       setResult(res);
@@ -936,7 +1021,15 @@ export function SellProductModal({
               </>
             ) : null}
           </p>
-          <Field label="كمية البيع" required error={qtyError}>
+          {product.unitsPerPack ? (
+            <Field label="البيع بـ">
+              <select className={inputCls} value={qtyUnit} onChange={(e) => setQtyUnit(e.target.value as 'base' | 'pack')}>
+                <option value="base">{product.unit}</option>
+                <option value="pack">{product.packUnit ?? 'كرتونة'} ({fmtNum(product.unitsPerPack)} {product.unit})</option>
+              </select>
+            </Field>
+          ) : null}
+          <Field label="كمية البيع" required error={qtyError} hint={qtyUnit === 'pack' && Number(qty) > 0 ? `= ${fmtNum(Number(qty) * (product.unitsPerPack ?? 1))} ${product.unit}` : undefined}>
             <input
               className={inputCls}
               value={qty}
@@ -988,6 +1081,7 @@ export function MovementFormModal({
     initialType ?? (batch.status === 'expired' ? 'waste' : 'sale'),
   );
   const [qty, setQty] = useState('');
+  const [qtyUnit, setQtyUnit] = useState<'base' | 'pack'>('base');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [qtyError, setQtyError] = useState<string | null>(null);
@@ -1004,7 +1098,7 @@ export function MovementFormModal({
     else if (type === 'adjustment' && Number(qty) === 0)
       err = 'التسوية بصفر مش هتغيّر حاجة — اكتب الفرق بالزائد أو الناقص';
     else if (type !== 'adjustment' && Number(qty) <= 0) err = 'الكمية لازم تكون أكبر من صفر';
-    else if (type !== 'adjustment' && Number(qty) > batch.qty)
+    else if (type !== 'adjustment' && Number(qty) * (qtyUnit === 'pack' ? batch.unitsPerPack ?? 1 : 1) > batch.qty)
       err = `الكمية أكبر من المتبقي في الدفعة — المتبقي ${fmtNum(batch.qty)} ${batch.unit} بس`;
     setQtyError(err);
     if (err) return;
@@ -1014,6 +1108,7 @@ export function MovementFormModal({
       await api.movement(batch.id, {
         type,
         qty: Number(qty),
+        qtyUnit,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(needsReason && reason.trim() ? { reason: reason.trim() } : {}),
       });
@@ -1051,11 +1146,19 @@ export function MovementFormModal({
             </button>
           ))}
         </div>
+        {batch.unitsPerPack ? (
+          <Field label="الكمية بـ">
+            <select className={inputCls} value={qtyUnit} onChange={(e) => setQtyUnit(e.target.value as 'base' | 'pack')}>
+              <option value="base">{batch.unit}</option>
+              <option value="pack">{batch.packUnit ?? 'كرتونة'} ({fmtNum(batch.unitsPerPack)} {batch.unit})</option>
+            </select>
+          </Field>
+        ) : null}
         <Field
           label="الكمية"
           required
           error={qtyError}
-          hint={MOVEMENT_TYPES.find((t) => t.value === type)?.hint}
+          hint={qtyUnit === 'pack' && Number(qty) > 0 ? `= ${fmtNum(Number(qty) * (batch.unitsPerPack ?? 1))} ${batch.unit}` : MOVEMENT_TYPES.find((t) => t.value === type)?.hint}
         >
           <input
             className={inputCls}

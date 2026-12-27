@@ -40,8 +40,15 @@ export interface Product {
   storeId: string;
   name: string;
   category: string;
+  /** الوحدة الأساسية اللي بتتخزن بيها كل الكميات (عبوة/علبة...). */
   unit: string;
   barcode?: string;
+  /** وحدة تعبئة أكبر (كرتونة) — اختيارية، للإدخال والعرض بس، التخزين دايمًا بالوحدة الأساسية. */
+  packUnit?: string;
+  /** الكرتونة فيها كام وحدة أساسية. */
+  unitsPerPack?: number;
+  /** باركود الكرتونة — مختلف عن باركود العبوة وبيحرّك unitsPerPack مرة واحدة. */
+  packBarcode?: string;
   imageUrl?: string;
   /** حذف ناعم: المنتج يختفي من القوائم لكن حركاته تفضل في السجل والتقارير. */
   deletedAt?: string | null;
@@ -55,8 +62,13 @@ export interface Batch {
   productId: string;
   /** كود الدفعة اختياري — ممكن الدفعة تتسجل من غير كود. */
   batchCode?: string;
+  /** الكمية بالوحدة الأساسية دايمًا. */
   qty: number;
   initialQty: number;
+  /** لقطة الإدخال: اتكتبت كام وبأي وحدة ومعامل التحويل وقت الاستلام. */
+  enteredQty?: number;
+  enteredUnit?: 'base' | 'pack';
+  unitsPerPackSnapshot?: number;
   expiryDate: string;
   productionDate?: string;
   /** تاريخ نزول/استلام الدفعة (اختياري). */
@@ -90,7 +102,11 @@ export interface Movement {
   batchId: string;
   type: MovementType;
   /** للبيع/الهالك/المرتجع/الوارد: كمية موجبة. للتسوية: فرق بإشارة (+ زيادة / - نقص / 0 لتعديل تاريخ). */
+  /** الكمية بالوحدة الأساسية دايمًا. */
   qty: number;
+  enteredQty?: number;
+  enteredUnit?: 'base' | 'pack';
+  conversionFactor?: number;
   note?: string;
   reason?: string;
   // Snapshots وقت الحركة — عشان السجل يفضل مفهوم حتى لو المنتج/الدفعة اتحذفوا (soft delete).

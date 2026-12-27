@@ -52,11 +52,17 @@ export interface BatchView {
   productName: string;
   category: string;
   unit: string;
+  packUnit: string | null;
+  unitsPerPack: number | null;
   barcode: string | null;
+  packBarcode: string | null;
   imageUrl: string | null;
   batchCode: string | null;
   qty: number;
   initialQty: number;
+  enteredQty: number | null;
+  enteredUnit: 'base' | 'pack' | null;
+  unitsPerPackSnapshot: number | null;
   expiryDate: string;
   productionDate?: string;
   receivedDate?: string;
@@ -111,6 +117,9 @@ export interface MovementView {
   unit: string;
   type: MovementType;
   qty: number;
+  enteredQty?: number;
+  enteredUnit?: 'base' | 'pack';
+  conversionFactor?: number;
   value: number;
   note?: string;
   reason?: string;
@@ -132,6 +141,21 @@ const MOVEMENT_TYPE_LABELS: Record<MovementType, string> = {
   inbound: 'وارد',
 };
 
+export function daysPhrase(n: number): string {
+  if (n === 1) return 'يوم واحد';
+  if (n === 2) return 'يومين';
+  if (n >= 3 && n <= 10) return `${n} أيام`;
+  return `${n} يوم`;
+}
+export function friendlyDeliveryError(error?: string, channel?: string): string | undefined {
+  if (!error) return undefined;
+  if (/only send testing emails|testing emails to your own|verify a domain|domain.*verif/i.test(error))
+    return 'خدمة الإيميل لسه في وضع التجربة، محتاج دومين متحقق عشان الإيميلات توصل لأي محل';
+  if (channel === 'email' && /resend|403/i.test(error))
+    return 'خدمة الإيميل رفضت الإرسال — غالبًا لسه في وضع التجربة ومحتاج دومين متحقق';
+  if (/^[\x00-\x7F\s{}[\]":,._-]+$/.test(error)) return 'فشل الإرسال — راجع إعدادات القناة وحاول تاني';
+  return error;
+}
 const MAX_IMAGE_BYTES = Math.floor(1.5 * 1024 * 1024);
 
 const emailConfigured = () => Boolean(process.env.RESEND_API_KEY?.trim());
@@ -163,11 +187,17 @@ export class SalehService {
       productName: product?.name ?? 'منتج محذوف',
       category: product?.category ?? 'غير مصنف',
       unit: product?.unit ?? '',
+      packUnit: product?.packUnit ?? null,
+      unitsPerPack: batch.unitsPerPackSnapshot ?? product?.unitsPerPack ?? null,
       barcode: product?.barcode ?? null,
+      packBarcode: product?.packBarcode ?? null,
       imageUrl: product?.imageUrl ?? null,
       batchCode: batch.batchCode ?? null,
       qty: batch.qty,
       initialQty: batch.initialQty,
+      enteredQty: batch.enteredQty ?? null,
+      enteredUnit: batch.enteredUnit ?? null,
+      unitsPerPackSnapshot: batch.unitsPerPackSnapshot ?? null,
       expiryDate: batch.expiryDate,
       productionDate: this.cleanDate(batch.productionDate),
       receivedDate: this.cleanDate(batch.receivedDate),
@@ -176,10 +206,10 @@ export class SalehService {
       purchasePrice: batch.purchasePrice,
       salePrice: batch.salePrice,
       location: batch.location,
-      status: batchStatus(days),
+      status: batch.qty > 0 ? batchStatus(days) : 'ok',
       daysLeft: days,
       atRiskValue: atRiskValue(batch.qty, batch.purchasePrice, days),
-      discountSuggestion: discountSuggestion(days),
+      discountSuggestion: batch.qty > 0 ? discountSuggestion(days) : 0,
       offerDiscount: batch.offerDiscount,
       alertsMuted: Boolean(batch.alertsMuted),
     };
@@ -227,11 +257,10 @@ export class SalehService {
     const monthMovements = allMovements.filter((m) => m.createdAt.slice(0, 7) === monthPrefix);
     const chart14 = Array.from({ length: 14 }, (_, i) => {
       const date = addDays(today, i);
-      return { date, count: views.filter((v) => v.expiryDate.slice(0, 10) === date).length };
+      return { date, count: views.filter((v) => v.qty > 0 && v.expiryDate.slice(0, 10) === date).length };
     });
     const alerts = this.computeAlertsFrom(views, settings);
     const threshold = settings.alertDays.length ? Math.max(...settings.alertDays) : null;
-    const viewById = new Map(views.map((v) => [v.id, v]));
     return {
       kpis: {
         products: products.length,
@@ -245,17 +274,18 @@ export class SalehService {
           threshold === null
             ? 0
             : views.filter(
-                (v) => v.qty > 0 && !v.alertsMuted && v.daysLeft >= 0 && v.daysLeft <= threshold,
+                (v) => v.qty > 0 && v.daysLeft >= 0 && v.daysLeft <= threshold,
               ).length,
         alertThreshold: threshold,
       },
       chart14,
       // نفس دفعات التنبيهات مرتّبة بالأولوية (منتهي الأول ثم الأقرب انتهاءً) لحد 10.
       money: { month: monthPrefix, ...this.moneySummary(monthMovements, views.reduce((sum, v) => sum + v.atRiskValue, 0)) },
-      urgent: alerts
-        .slice(0, 10)
-        .map((a) => viewById.get(a.batchId))
-        .filter((v): v is BatchView => Boolean(v)),
+      // الكتم بيخفي التنبيه بس، مش الدفعة من نظرة الصبح في الداشبورد.
+      urgent: views
+        .filter((v) => v.qty > 0 && (v.daysLeft < 0 || (threshold !== null && v.daysLeft <= threshold)))
+        .sort((a, b) => a.daysLeft - b.daysLeft || a.expiryDate.localeCompare(b.expiryDate))
+        .slice(0, 10),
     };
   }
 
@@ -274,7 +304,7 @@ export class SalehService {
           !q ||
           normalizeArabic(p.name).includes(normalizeArabic(q)) ||
           normalizeArabic(p.category).includes(normalizeArabic(q)) ||
-          (p.barcode ?? '').includes(q.trim()),
+          (p.barcode ?? '').includes(q.trim()) || (p.packBarcode ?? '').includes(q.trim()),
       )
       .map((p) => {
         const own = batches.filter((b) => b.productId === p.id);
@@ -285,7 +315,10 @@ export class SalehService {
           name: p.name,
           category: p.category,
           unit: p.unit,
+          packUnit: p.packUnit,
+          unitsPerPack: p.unitsPerPack,
           barcode: p.barcode,
+          packBarcode: p.packBarcode,
           imageUrl: p.imageUrl,
           batchCount: own.length,
           hasBatches: own.length > 0,
@@ -311,7 +344,10 @@ export class SalehService {
   private async assertBarcodeAvailable(storeId: string, barcode: string, excludeId?: string) {
     const products = await this.store.listProducts(storeId);
     const duplicate = products.find(
-      (p) => p.id !== excludeId && p.barcode && p.barcode.trim() === barcode.trim(),
+      (p) =>
+        p.id !== excludeId &&
+        ((p.barcode && p.barcode.trim() === barcode.trim()) ||
+          (p.packBarcode && p.packBarcode.trim() === barcode.trim())),
     );
     if (duplicate) {
       throw new ConflictException(
@@ -323,13 +359,20 @@ export class SalehService {
   async createProduct(storeId: string, dto: CreateProductDto) {
     await this.assertProductNameAvailable(storeId, dto.name);
     const barcode = dto.barcode?.trim() || undefined;
+    const packBarcode = dto.packBarcode?.trim() || undefined;
+    if (barcode && packBarcode && barcode === packBarcode)
+      throw new ConflictException('باركود العبوة وباركود الكرتونة لازم يكونوا مختلفين');
     if (barcode) await this.assertBarcodeAvailable(storeId, barcode);
+    if (packBarcode) await this.assertBarcodeAvailable(storeId, packBarcode);
     const created = await this.store.createProduct({
       storeId,
       name: dto.name.trim(),
       category: dto.category.trim(),
       unit: dto.unit.trim(),
       barcode,
+      packUnit: dto.unitsPerPack ? dto.packUnit?.trim() || 'كرتونة' : dto.packUnit?.trim() || undefined,
+      unitsPerPack: dto.unitsPerPack,
+      packBarcode,
       imageUrl: dto.imageUrl?.trim() || undefined,
     });
     return (await this.listProducts(storeId)).find((p) => p.id === created.id);
@@ -340,12 +383,21 @@ export class SalehService {
     if (!existing) throw new NotFoundException('المنتج غير موجود');
     if (dto.name !== undefined) await this.assertProductNameAvailable(storeId, dto.name, id);
     const barcode = dto.barcode == null ? undefined : dto.barcode.trim() || undefined;
+    const packBarcode = dto.packBarcode == null ? undefined : dto.packBarcode.trim() || undefined;
+    const finalBarcode = dto.barcode !== undefined ? barcode : existing.barcode;
+    const finalPackBarcode = dto.packBarcode !== undefined ? packBarcode : existing.packBarcode;
+    if (finalBarcode && finalPackBarcode && finalBarcode === finalPackBarcode)
+      throw new ConflictException('باركود العبوة وباركود الكرتونة لازم يكونوا مختلفين');
     if (barcode) await this.assertBarcodeAvailable(storeId, barcode, id);
+    if (packBarcode) await this.assertBarcodeAvailable(storeId, packBarcode, id);
     const patch: Partial<Product> = {};
     if (dto.name !== undefined) patch.name = dto.name.trim();
     if (dto.category !== undefined) patch.category = dto.category.trim();
     if (dto.unit !== undefined) patch.unit = dto.unit.trim();
     if (dto.barcode !== undefined) patch.barcode = barcode;
+    if (dto.packUnit !== undefined) patch.packUnit = dto.packUnit?.trim() || undefined;
+    if (dto.unitsPerPack !== undefined) patch.unitsPerPack = dto.unitsPerPack ?? undefined;
+    if (dto.packBarcode !== undefined) patch.packBarcode = packBarcode;
     if (dto.imageUrl !== undefined) patch.imageUrl = dto.imageUrl?.trim() || undefined;
     await this.store.updateProduct(storeId, id, patch);
     return (await this.listProducts(storeId)).find((p) => p.id === id);
@@ -375,7 +427,7 @@ export class SalehService {
           normalizeArabic(v.courierName ?? '').includes(normalizeArabic(q)) ||
           normalizeArabic(v.category).includes(normalizeArabic(q)) ||
           normalizeArabic(v.location).includes(normalizeArabic(q)) ||
-          (v.barcode ?? '').includes(q.trim()),
+          (v.barcode ?? '').includes(q.trim()) || (v.packBarcode ?? '').includes(q.trim()),
       );
   }
 
@@ -414,13 +466,22 @@ export class SalehService {
     return round2(qty * (type === 'sale' ? batch.salePrice : batch.purchasePrice));
   }
 
+  /** معامل التحويل للوحدة الأساسية — الكرتونة من غير معامل معروف خطأ واضح مش تخمين. */
+  private conversionFactor(product: Product | undefined, qtyUnit?: 'base' | 'pack', override?: number): number {
+    if (qtyUnit !== 'pack') return 1;
+    const factor = override ?? product?.unitsPerPack;
+    if (!factor || factor < 1)
+      throw new BadRequestException('حدد الكرتونة فيها كام عبوة الأول عشان نحسب الكمية صح');
+    return factor;
+  }
+
   private async recordMovement(
     storeId: string,
     batch: Batch,
     product: Product | undefined,
     type: MovementType,
     qty: number,
-    extra: { note?: string; reason?: string } = {},
+    extra: { note?: string; reason?: string; enteredQty?: number; enteredUnit?: 'base' | 'pack'; conversionFactor?: number } = {},
   ): Promise<Movement> {
     return this.store.createMovement({
       storeId,
@@ -429,6 +490,9 @@ export class SalehService {
       qty,
       note: extra.note,
       reason: extra.reason,
+      enteredQty: extra.enteredQty,
+      enteredUnit: extra.enteredUnit,
+      conversionFactor: extra.conversionFactor,
       ...this.movementSnapshot(batch, product),
       value: this.movementValue(type, qty, batch),
     });
@@ -445,19 +509,26 @@ export class SalehService {
     if (dto.receivedDate && dto.receivedDate.slice(0, 10) > dto.expiryDate.slice(0, 10)) {
       throw new BadRequestException('تاريخ نزول الدفعة لا يمكن أن يكون بعد تاريخ الانتهاء');
     }
+    const qtyFactor = this.conversionFactor(product, dto.qtyUnit, dto.unitsPerPack);
+    const priceFactor = this.conversionFactor(product, dto.priceUnit, dto.unitsPerPack);
+    const qtyBase = round2(dto.qty * qtyFactor);
     const batch = await this.store.createBatch({
       storeId,
       productId: dto.productId,
       batchCode,
-      qty: dto.qty,
-      initialQty: dto.qty,
+      qty: qtyBase,
+      initialQty: qtyBase,
+      enteredQty: dto.qty,
+      enteredUnit: dto.qtyUnit ?? 'base',
+      unitsPerPackSnapshot: dto.unitsPerPack ?? product.unitsPerPack,
       expiryDate: new Date(dto.expiryDate).toISOString(),
       productionDate: dto.productionDate ? new Date(dto.productionDate).toISOString() : undefined,
       receivedDate: dto.receivedDate ? new Date(dto.receivedDate).toISOString() : undefined,
       supplierName: dto.supplierName?.trim() || undefined,
       courierName: dto.courierName?.trim() || undefined,
-      purchasePrice: dto.purchasePrice,
-      salePrice: dto.salePrice,
+      // الأسعار بتتخزن للوحدة الأساسية دايمًا عشان الخسارة تتحسب صح.
+      purchasePrice: round2(dto.purchasePrice / priceFactor),
+      salePrice: round2(dto.salePrice / priceFactor),
       location: dto.location.trim(),
       offerDiscount: null,
       alertsMuted: false,
@@ -465,6 +536,9 @@ export class SalehService {
     // إدخال دفعة = حركة وارد بكمية الدفعة.
     await this.recordMovement(storeId, batch, product, 'inbound', batch.qty, {
       note: 'إدخال دفعة جديدة',
+      enteredQty: dto.qty,
+      enteredUnit: dto.qtyUnit ?? 'base',
+      conversionFactor: qtyFactor,
     });
     return this.toBatchView(batch, product, todayInCairo());
   }
@@ -557,12 +631,15 @@ export class SalehService {
     const batch = await this.store.getBatch(storeId, batchId);
     if (!batch) throw new NotFoundException('الدفعة غير موجودة');
     const days = daysLeft(batch.expiryDate);
+    const productForUnit = (await this.store.getProduct(storeId, batch.productId)) ?? undefined;
+    const factor = this.conversionFactor(productForUnit, dto.qtyUnit, batch.unitsPerPackSnapshot);
+    const qtyBase = round2(dto.qty * factor);
 
     if (dto.qty === 0) throw new BadRequestException('الكمية لا يمكن أن تكون صفرًا');
 
     let newQty: number;
     if (dto.type === 'adjustment') {
-      newQty = batch.qty + dto.qty;
+      newQty = batch.qty + qtyBase;
       if (newQty < 0) {
         throw new BadRequestException(
           `التسوية دي هتخلي الكمية سالبة — المتاح حاليًا ${batch.qty} فقط`,
@@ -573,18 +650,21 @@ export class SalehService {
       if (dto.type === 'sale' && days < 0) {
         throw new BadRequestException('لا يمكن البيع من دفعة منتهية الصلاحية');
       }
-      if (dto.qty > batch.qty) {
+      if (qtyBase > batch.qty) {
         throw new BadRequestException(
           `الكمية المطلوبة أكبر من المتاح — المتاح حاليًا ${batch.qty} فقط`,
         );
       }
-      newQty = batch.qty - dto.qty;
+      newQty = batch.qty - qtyBase;
     }
 
     const product = (await this.store.getProduct(storeId, batch.productId)) ?? undefined;
-    const movement = await this.recordMovement(storeId, batch, product, dto.type, dto.qty, {
+    const movement = await this.recordMovement(storeId, batch, product, dto.type, qtyBase, {
       note: dto.note?.trim() || undefined,
       reason: dto.reason?.trim() || undefined,
+      enteredQty: dto.qty,
+      enteredUnit: dto.qtyUnit ?? 'base',
+      conversionFactor: factor,
     });
     const updated = await this.store.updateBatch(storeId, batchId, { qty: newQty });
     return {
@@ -604,13 +684,15 @@ export class SalehService {
         (a, b) =>
           a.expiryDate.localeCompare(b.expiryDate) || a.createdAt.localeCompare(b.createdAt),
       );
+    const factor = this.conversionFactor(product, dto.qtyUnit);
+    const qtyBase = round2(dto.qty * factor);
     const available = candidates.reduce((sum, b) => sum + b.qty, 0);
-    if (dto.qty > available) {
+    if (qtyBase > available) {
       throw new BadRequestException(
         `الكمية المطلوبة أكبر من المتاح غير المنتهي — المتاح حاليًا ${available} ${product.unit} فقط`,
       );
     }
-    let remaining = dto.qty;
+    let remaining = qtyBase;
     const allocations: Array<{
       batchId: string;
       batchCode: string | null;
@@ -624,6 +706,9 @@ export class SalehService {
       remaining -= take;
       await this.recordMovement(storeId, batch, product, 'sale', take, {
         note: dto.note?.trim() || undefined,
+        enteredQty: dto.qty,
+        enteredUnit: dto.qtyUnit ?? 'base',
+        conversionFactor: factor,
       });
       const updated = await this.store.updateBatch(storeId, batch.id, { qty: batch.qty - take });
       allocations.push({
@@ -634,7 +719,7 @@ export class SalehService {
         remainingQty: updated!.qty,
       });
     }
-    return { productId, totalQty: dto.qty, allocations };
+    return { productId, totalQty: qtyBase, enteredQty: dto.qty, enteredUnit: dto.qtyUnit ?? 'base', allocations };
   }
 
   async setOffer(storeId: string, batchId: string, dto: OfferDto) {
@@ -679,6 +764,9 @@ export class SalehService {
       unit: movement.unit ?? product?.unit ?? '',
       type: movement.type,
       qty: movement.qty,
+      enteredQty: movement.enteredQty,
+      enteredUnit: movement.enteredUnit,
+      conversionFactor: movement.conversionFactor,
       value:
         movement.value ??
         (batch ? this.movementValue(movement.type, movement.qty, batch) : 0),
@@ -782,10 +870,10 @@ export class SalehService {
         const batchLabel = v.batchCode ? ` (دفعة ${v.batchCode})` : '';
         const message =
           level === 'expired'
-            ? `«${v.productName}»${batchLabel} انتهت صلاحيتها من ${Math.abs(v.daysLeft)} يوم — الكمية المتبقية ${v.qty} ${v.unit}`
+            ? `«${v.productName}»${batchLabel} انتهت صلاحيتها من ${daysPhrase(Math.abs(v.daysLeft))} — الكمية المتبقية ${v.qty} ${v.unit}`
             : v.daysLeft === 0
               ? `«${v.productName}»${batchLabel} تنتهي صلاحيتها اليوم — الكمية ${v.qty} ${v.unit}`
-              : `«${v.productName}»${batchLabel} تنتهي صلاحيتها خلال ${v.daysLeft} يوم — الكمية ${v.qty} ${v.unit}`;
+              : `«${v.productName}»${batchLabel} تنتهي صلاحيتها خلال ${daysPhrase(v.daysLeft)} — الكمية ${v.qty} ${v.unit}`;
         return {
           id: `alert-${v.id}`,
           batchId: v.id,
@@ -842,7 +930,7 @@ export class SalehService {
   /** سجل الإرسال الموحّد (إيميل + تيليجرام) — الأحدث أولًا. */
   async deliveries(storeId: string) {
     const entries = await this.store.listEmailOutbox(storeId);
-    return entries.map((e) => ({ ...e, channel: e.channel ?? ('email' as DeliveryChannel) }));
+    return entries.map((e) => ({ ...e, channel: e.channel ?? ('email' as DeliveryChannel), error: friendlyDeliveryError(e.error, e.channel ?? 'email') }));
   }
 
   /** صندوق صادر الإيميل بس (زي ما كان) — السجلات القديمة من غير channel إيميل. */
@@ -1273,7 +1361,7 @@ export class SalehService {
         const detail = await response.text().catch(() => '');
         const updated = await this.store.updateEmailOutbox(entry.id, {
           status: 'failed',
-          error: `Resend ${response.status}: ${detail.slice(0, 300)}`,
+          error: friendlyDeliveryError(detail, 'email') ?? 'فشل إرسال الإيميل — راجع إعدادات خدمة الإيميل',
         });
         return updated ?? entry;
       }
@@ -1286,7 +1374,7 @@ export class SalehService {
     } catch (err) {
       const updated = await this.store.updateEmailOutbox(entry.id, {
         status: 'failed',
-        error: err instanceof Error ? err.message : 'خطأ غير معروف أثناء الإرسال',
+        error: 'فشل إرسال الإيميل — اتأكد من الاتصال وإعدادات خدمة الإيميل وحاول تاني',
       });
       return updated ?? entry;
     }
@@ -1435,12 +1523,12 @@ export class SalehService {
     return {
       byCategory: [...byCategoryMap.values()].sort((a, b) => b.atRiskValue - a.atRiskValue),
       byStatus: {
-        expired: views.filter((v) => v.status === 'expired').length,
-        critical: views.filter((v) => v.status === 'critical').length,
-        soon: views.filter((v) => v.status === 'soon').length,
-        ok: views.filter((v) => v.status === 'ok').length,
+        expired: views.filter((v) => v.qty > 0 && v.status === 'expired').length,
+        critical: views.filter((v) => v.qty > 0 && v.status === 'critical').length,
+        soon: views.filter((v) => v.qty > 0 && v.status === 'soon').length,
+        ok: views.filter((v) => v.qty > 0 && v.status === 'ok').length,
       },
-      expiryNext30: views.filter((v) => v.daysLeft >= 0 && v.daysLeft <= 30).length,
+      expiryNext30: views.filter((v) => v.qty > 0 && v.daysLeft >= 0 && v.daysLeft <= 30).length,
       atRiskValue: round2(views.reduce((sum, v) => sum + v.atRiskValue, 0)),
       topAtRisk: [...views]
         .filter((v) => v.atRiskValue > 0)

@@ -31,15 +31,22 @@ export function Pwa() {
 
     const onPrompt = (event: Event) => {
       event.preventDefault();
+      const dismissed = Number(window.localStorage.getItem(DISMISS_KEY) ?? 0);
+      if (dismissed && Date.now() - dismissed < DISMISS_DAYS * 24 * 60 * 60 * 1000) return;
       setInstallEvent(event as BeforeInstallPromptEvent);
       setVisible(true);
     };
+    const onInstalled = () => {
+      window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+      setVisible(false);
+    };
+    window.addEventListener('appinstalled', onInstalled);
     window.addEventListener('beforeinstallprompt', onPrompt);
     if (isIos()) {
       setShowIosHelp(true);
       setVisible(true);
     }
-    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+    return () => { window.removeEventListener('beforeinstallprompt', onPrompt); window.removeEventListener('appinstalled', onInstalled); };
   }, []);
 
   function dismiss() {
@@ -62,7 +69,7 @@ export function Pwa() {
     <div
       role="dialog"
       aria-label="تثبيت تطبيق صالِح"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md rounded-[18px] bg-pine p-4 text-white shadow-2xl sm:inset-x-auto sm:left-4 sm:right-auto sm:mx-0"
+      className="fixed bottom-3 right-3 z-50 w-[calc(100vw-1.5rem)] max-w-sm rounded-[18px] bg-pine p-4 text-white shadow-2xl sm:inset-x-auto sm:left-4 sm:right-auto sm:mx-0"
       style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
     >
       <button

@@ -89,6 +89,14 @@ function ProductsContent() {
   // منتج لسه متسجّل حالاً — بنضمّنه لقائمة فورم الدفعة حتى لو إعادة الجلب لسه ما وصلتش
   const [justCreated, setJustCreated] = useState<Product | null>(null);
   const openedFromLink = useRef(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(searchInput.trim()), 350);
@@ -167,6 +175,7 @@ function ProductsContent() {
     if (status) return [];
     const withBatches = new Set((batchesState.data ?? []).map((b) => b.productId));
     return products.filter((p) => {
+      if (withBatches.has(p.id)) return false;
       if (p.hasBatches !== undefined) return !p.hasBatches;
       if (p.batchCount !== undefined) return p.batchCount === 0;
       return !withBatches.has(p.id);
@@ -174,7 +183,7 @@ function ProductsContent() {
   }, [products, batchesState.data, status]);
 
   const batches = batchesState.data ?? [];
-  const firstUrgent = batches.find((b) => b.status === 'critical' || b.status === 'expired');
+  const firstUrgent = batches.find((b) => b.qty > 0 && (b.status === 'critical' || b.status === 'expired'));
   const loading = (batchesState.loading && !batchesState.data) || (productsState.loading && !productsState.data);
   const loadError = batchesState.error ?? productsState.error;
   const nothingAtAll = products.length === 0 && batches.length === 0;
@@ -304,6 +313,7 @@ function ProductsContent() {
                 دفعة · متبقي{' '}
                 <Num>{fmtNum(status ? group.totalQty : (product.totalQty ?? group.totalQty))}</Num>{' '}
                 {product.unit}
+                {product.unitsPerPack ? <> · تعادل <Num>{fmtNum(Math.round(((status ? group.totalQty : (product.totalQty ?? group.totalQty)) / product.unitsPerPack) * 100) / 100)}</Num> {product.packUnit ?? 'كرتونة'}</> : null}
               </span>
               {nearest ? (
                 <span>
@@ -517,7 +527,7 @@ function ProductsContent() {
                   {productHeader(group)}
 
                   {/* جدول الديسكتوب */}
-                  <div className="hidden overflow-x-auto lg:block">
+                  <div className="hidden overflow-x-auto lg:block" inert={!isDesktop} aria-hidden={!isDesktop}>
                     <table className="w-full border-collapse">
                       <thead>
                         <tr className="bg-cream text-right">
@@ -590,7 +600,7 @@ function ProductsContent() {
                   </div>
 
                   {/* كروت الموبايل والتابلت */}
-                  <div className="flex flex-col gap-3 p-4 lg:hidden">
+                  <div className="flex flex-col gap-3 p-4 lg:hidden" inert={isDesktop} aria-hidden={isDesktop}>
                     {group.batches.map((batch) => {
                       const meta = statusMeta(batch.status);
                       return (

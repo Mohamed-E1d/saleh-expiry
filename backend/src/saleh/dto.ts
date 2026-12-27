@@ -34,6 +34,10 @@ export class CreateProductDto {
   @IsOptional()
   @IsString({ message: 'رابط الصورة لازم يكون نص' })
   imageUrl?: string;
+
+  @IsOptional() @IsString({ message: 'وحدة التعبئة لازم تكون نص' }) packUnit?: string;
+  @IsOptional() @IsNumber({}, { message: 'عدد الوحدات في الكرتونة لازم يكون رقم' }) @Min(1, { message: 'الكرتونة لازم يكون فيها وحدة واحدة على الأقل' }) unitsPerPack?: number;
+  @IsOptional() @IsString({ message: 'باركود الكرتونة لازم يكون نص' }) packBarcode?: string;
 }
 
 export class UpdateProductDto {
@@ -42,6 +46,9 @@ export class UpdateProductDto {
   @IsOptional() @IsString({ message: 'الوحدة لازم تكون نص' }) @IsNotEmpty({ message: 'الوحدة لا يمكن أن تكون فارغة' }) unit?: string;
   @IsOptional() @IsString({ message: 'الباركود لازم يكون نص' }) barcode?: string | null;
   @IsOptional() @IsString({ message: 'رابط الصورة لازم يكون نص' }) imageUrl?: string | null;
+  @IsOptional() @IsString({ message: 'وحدة التعبئة لازم تكون نص' }) packUnit?: string | null;
+  @IsOptional() @IsNumber({}, { message: 'عدد الوحدات في الكرتونة لازم يكون رقم' }) @Min(1, { message: 'الكرتونة لازم يكون فيها وحدة واحدة على الأقل' }) unitsPerPack?: number | null;
+  @IsOptional() @IsString({ message: 'باركود الكرتونة لازم يكون نص' }) packBarcode?: string | null;
 }
 
 export class CreateBatchDto {
@@ -87,6 +94,13 @@ export class CreateBatchDto {
   @IsString({ message: 'مكان التخزين لازم يكون نص' })
   @IsNotEmpty({ message: 'مكان التخزين مطلوب' })
   location!: string;
+
+  /** الكمية مكتوبة بالوحدة الأساسية ولا بالكرتونة؟ الافتراضي الأساسية. */
+  @IsOptional() @IsIn(['base', 'pack'], { message: 'وحدة الكمية لازم تكون عبوة أو كرتونة' }) qtyUnit?: 'base' | 'pack';
+  /** الأسعار مكتوبة للوحدة الأساسية ولا للكرتونة؟ الافتراضي الأساسية. */
+  @IsOptional() @IsIn(['base', 'pack'], { message: 'وحدة السعر لازم تكون عبوة أو كرتونة' }) priceUnit?: 'base' | 'pack';
+  /** معامل تحويل الدفعة دي لو مختلف عن المنتج (مورد مختلف). */
+  @IsOptional() @IsNumber({}, { message: 'عدد الوحدات في الكرتونة لازم يكون رقم' }) @Min(1, { message: 'الكرتونة لازم يكون فيها وحدة واحدة على الأقل' }) unitsPerPack?: number;
 }
 
 export class UpdateBatchDto {
@@ -118,6 +132,8 @@ export class CreateMovementDto {
   @IsOptional()
   @IsString({ message: 'السبب لازم يكون نص' })
   reason?: string;
+
+  @IsOptional() @IsIn(['base', 'pack'], { message: 'وحدة الكمية لازم تكون عبوة أو كرتونة' }) qtyUnit?: 'base' | 'pack';
 }
 
 /** بيع منتج بخصم FEFO تلقائي من أقرب الدفعات انتهاءً. */
@@ -129,6 +145,8 @@ export class SellProductDto {
   @IsOptional()
   @IsString({ message: 'الملحوظة لازم تكون نص' })
   note?: string;
+
+  @IsOptional() @IsIn(['base', 'pack'], { message: 'وحدة الكمية لازم تكون عبوة أو كرتونة' }) qtyUnit?: 'base' | 'pack';
 }
 
 export class MuteBatchAlertsDto {
