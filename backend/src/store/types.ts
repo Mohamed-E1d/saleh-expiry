@@ -98,7 +98,7 @@ export interface Movement {
 
 export interface Settings {
   alertDays: number[];
-  channels: { telegram: boolean; email: boolean; whatsapp: boolean };
+  channels: { telegram: boolean; email: boolean; whatsapp: boolean; push: boolean };
   /** معرّف شات تيليجرام المرتبط بالمحل (بيتحفظ من webhook الـ /start أو يدويًا من الإعدادات). */
   telegramChatId?: string;
 }
@@ -108,11 +108,24 @@ export const ALLOWED_ALERT_DAYS = [14, 7, 3, 1, 0];
 
 export const DEFAULT_SETTINGS: Settings = {
   alertDays: [7, 3, 1],
-  channels: { telegram: false, email: true, whatsapp: false },
+  channels: { telegram: false, email: true, whatsapp: false, push: true },
 };
 
 export type EmailOutboxStatus = 'queued_no_provider' | 'sent' | 'failed';
-export type DeliveryChannel = 'email' | 'telegram';
+export type DeliveryChannel = 'email' | 'telegram' | 'push';
+
+/** اشتراك تنبيهات Push لجهاز/متصفح واحد تابع لمحل — بيتبعت له ملخص التنبيهات حتى والتطبيق مقفول. */
+export interface PushSubscriptionRecord {
+  id: string;
+  storeId: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  userAgent?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type NewPushSubscription = Omit<PushSubscriptionRecord, 'id' | 'createdAt' | 'updatedAt'>;
 
 /**
  * سجل إرسال موحّد لملخصات التنبيهات ورسائل التجربة (إيميل وتيليجرام).
@@ -200,6 +213,11 @@ export interface StoreRepository {
 
   createImage(data: NewStoredImage): Promise<StoredImage>;
   getImage(storeId: string, id: string): Promise<StoredImage | null>;
+
+  listPushSubscriptions(storeId: string): Promise<PushSubscriptionRecord[]>;
+  /** نفس الجهاز (endpoint) لنفس المحل بيتحدّث مش بيتكرر. */
+  upsertPushSubscription(data: NewPushSubscription): Promise<PushSubscriptionRecord>;
+  deletePushSubscription(storeId: string, endpoint: string): Promise<boolean>;
 }
 
 export const STORE = Symbol('STORE_REPOSITORY');

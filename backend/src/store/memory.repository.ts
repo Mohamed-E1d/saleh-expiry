@@ -10,9 +10,11 @@ import {
   NewEmailOutboxEntry,
   NewMovement,
   NewProduct,
+  NewPushSubscription,
   NewStoredImage,
   NewUser,
   Product,
+  PushSubscriptionRecord,
   Settings,
   StoredImage,
   StoreRepository,
@@ -35,6 +37,7 @@ export class MemoryRepository implements StoreRepository {
   private settingsByStore = new Map<string, Settings>();
   private emailOutbox: EmailOutboxEntry[] = [];
   private images: StoredImage[] = [];
+  private pushSubscriptions: PushSubscriptionRecord[] = [];
 
   constructor() {
     const seed = buildSeed();
@@ -186,5 +189,29 @@ export class MemoryRepository implements StoreRepository {
   }
   async getImage(storeId: string, id: string) {
     return this.images.find((i) => i.storeId === storeId && i.id === id) ?? null;
+  }
+
+  async listPushSubscriptions(storeId: string) {
+    return this.pushSubscriptions.filter((s) => s.storeId === storeId);
+  }
+  async upsertPushSubscription(data: NewPushSubscription) {
+    const now = new Date().toISOString();
+    const existing = this.pushSubscriptions.find(
+      (s) => s.storeId === data.storeId && s.endpoint === data.endpoint,
+    );
+    if (existing) {
+      Object.assign(existing, data, { updatedAt: now });
+      return existing;
+    }
+    const sub: PushSubscriptionRecord = { ...data, id: randomUUID(), createdAt: now, updatedAt: now };
+    this.pushSubscriptions.push(sub);
+    return sub;
+  }
+  async deletePushSubscription(storeId: string, endpoint: string) {
+    const before = this.pushSubscriptions.length;
+    this.pushSubscriptions = this.pushSubscriptions.filter(
+      (s) => !(s.storeId === storeId && s.endpoint === endpoint),
+    );
+    return this.pushSubscriptions.length < before;
   }
 }

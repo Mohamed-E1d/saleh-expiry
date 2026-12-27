@@ -132,6 +132,39 @@ class ChannelsDto {
   @IsBoolean({ message: 'قناة تيليجرام لازم تكون true أو false' }) telegram!: boolean;
   @IsBoolean({ message: 'قناة البريد لازم تكون true أو false' }) email!: boolean;
   @IsBoolean({ message: 'قناة واتساب لازم تكون true أو false' }) whatsapp!: boolean;
+  // اختياري عشان العملاء القدامى — لو مش مبعوت بيحتفظ بقيمته الحالية.
+  @IsOptional() @IsBoolean({ message: 'قناة تنبيهات التطبيق لازم تكون true أو false' }) push?: boolean;
+}
+
+class PushKeysDto {
+  @IsString({ message: 'مفتاح الاشتراك غير صحيح' })
+  @IsNotEmpty({ message: 'مفتاح الاشتراك مطلوب' })
+  p256dh!: string;
+
+  @IsString({ message: 'مفتاح الاشتراك غير صحيح' })
+  @IsNotEmpty({ message: 'مفتاح الاشتراك مطلوب' })
+  auth!: string;
+}
+
+/** اشتراك Push من المتصفح (PushSubscription.toJSON()). */
+export class PushSubscribeDto {
+  @IsString({ message: 'رابط الاشتراك غير صحيح' })
+  @IsNotEmpty({ message: 'رابط الاشتراك مطلوب' })
+  endpoint!: string;
+
+  @ValidateNested({ message: 'مفاتيح الاشتراك غير صحيحة' })
+  @Type(() => PushKeysDto)
+  keys!: PushKeysDto;
+
+  @IsOptional()
+  @IsString({ message: 'بيانات الجهاز لازم تكون نص' })
+  userAgent?: string;
+}
+
+export class PushUnsubscribeDto {
+  @IsString({ message: 'رابط الاشتراك غير صحيح' })
+  @IsNotEmpty({ message: 'رابط الاشتراك مطلوب' })
+  endpoint!: string;
 }
 
 export class UpdateSettingsDto {

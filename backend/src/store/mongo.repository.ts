@@ -6,6 +6,7 @@ import {
   ImageSchema,
   MovementSchema,
   ProductSchema,
+  PushSubscriptionSchema,
   SettingsSchema,
   UserSchema,
 } from './schemas';
@@ -18,9 +19,11 @@ import {
   NewEmailOutboxEntry,
   NewMovement,
   NewProduct,
+  NewPushSubscription,
   NewStoredImage,
   NewUser,
   Product,
+  PushSubscriptionRecord,
   Settings,
   StoredImage,
   StoreRepository,
@@ -79,6 +82,7 @@ export class MongoRepository implements StoreRepository {
       Settings: model('Settings', SettingsSchema),
       EmailOutbox: model('EmailOutbox', EmailOutboxSchema),
       Image: model('Image', ImageSchema),
+      PushSubscription: model('PushSubscription', PushSubscriptionSchema),
     };
   }
 
@@ -157,6 +161,19 @@ export class MongoRepository implements StoreRepository {
     error: (d.error as string) || undefined,
     sentAt: d.sentAt ? iso(d.sentAt) : undefined,
     createdAt: iso(d.createdAt),
+  });
+
+  private toPushSubscription = (d: Doc): PushSubscriptionRecord => ({
+    id: String(d._id),
+    storeId: String(d.storeId),
+    endpoint: d.endpoint as string,
+    keys: {
+      p256dh: (d.keys as Doc)?.p256dh as string,
+      auth: (d.keys as Doc)?.auth as string,
+    },
+    userAgent: (d.userAgent as string) || undefined,
+    createdAt: iso(d.createdAt),
+    updatedAt: iso(d.updatedAt),
   });
 
   private toImage = (d: Doc): StoredImage => ({
@@ -304,6 +321,8 @@ export class MongoRepository implements StoreRepository {
         telegram: Boolean(channels?.telegram),
         email: Boolean(channels?.email),
         whatsapp: Boolean(channels?.whatsapp),
+        // الإعدادات القديمة من قبل قناة Push: مفعّلة افتراضيًا لحد ما اليوزر يقفلها.
+        push: channels?.push === undefined ? true : Boolean(channels.push),
       },
       telegramChatId: (doc.telegramChatId as string) || undefined,
     };
@@ -359,5 +378,26 @@ export class MongoRepository implements StoreRepository {
     const { Image } = await this.models();
     const doc = await Image.findOne({ _id: id, storeId }).lean();
     return doc ? this.toImage(doc) : null;
+  }
+
+  async listPushSubscriptions(storeId: string) {
+    if (!this.validId(storeId)) return [];
+    const { PushSubscription } = await this.models();
+    return (await PushSubscription.find({ storeId }).lean()).map(this.toPushSubscription);
+  }
+  async upsertPushSubscription(data: NewPushSubscription) {
+    const { PushSubscription } = await this.models();
+    const doc = await PushSubscription.findOneAndUpdate(
+      { storeId: data.storeId, endpoint: data.endpoint },
+      { $set: { keys: data.keys, userAgent: data.userAgent } },
+      { upsert: true, new: true },
+    ).lean();
+    return this.toPushSubscription(doc as Doc);
+  }
+  async deletePushSubscription(storeId: string, endpoint: string) {
+    if (!this.validId(storeId)) return false;
+    const { PushSubscription } = await this.models();
+    const res = await PushSubscription.deleteOne({ storeId, endpoint });
+    return (res.deletedCount ?? 0) > 0;
   }
 }

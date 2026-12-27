@@ -112,17 +112,20 @@ export interface ReportsData {
 
 export interface Settings {
   alertDays: number[];
-  channels: { telegram: boolean; email: boolean; whatsapp: boolean };
+  channels: { telegram: boolean; email: boolean; whatsapp: boolean; push: boolean };
   telegramChatId?: string | null;
   emailConfigured?: boolean;
   telegramConfigured?: boolean;
   telegramBotUsername?: string | null;
   telegramConnectUrl?: string | null;
+  pushConfigured?: boolean;
+  vapidPublicKey?: string | null;
+  pushDevices?: number;
 }
 
 export interface SettingsPayload {
   alertDays: number[];
-  channels: { telegram: boolean; email: boolean; whatsapp: boolean };
+  channels: { telegram: boolean; email: boolean; whatsapp: boolean; push: boolean };
   telegramChatId?: string;
 }
 
@@ -137,7 +140,7 @@ export interface SendResult {
 
 export interface Delivery {
   id: string;
-  channel: 'email' | 'telegram' | string;
+  channel: 'email' | 'telegram' | 'push' | string;
   to?: string | null;
   subject?: string | null;
   alertCount?: number;
@@ -426,6 +429,32 @@ export const api = {
 
   testTelegram: async (): Promise<SendResult> =>
     asObject<SendResult>(await request('/api/v1/alerts/test-telegram', { method: 'POST' })),
+
+  subscribePush: async (payload: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    userAgent?: string;
+  }): Promise<SendResult> =>
+    asObject<SendResult>(
+      await request('/api/v1/alerts/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    ),
+
+  unsubscribePush: async (endpoint: string): Promise<SendResult> =>
+    asObject<SendResult>(
+      await request('/api/v1/alerts/push/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      }),
+    ),
+
+  sendAlertsPush: async (): Promise<SendResult> =>
+    asObject<SendResult>(await request('/api/v1/alerts/send-push', { method: 'POST' })),
+
+  testPush: async (): Promise<SendResult> =>
+    asObject<SendResult>(await request('/api/v1/alerts/test-push', { method: 'POST' })),
 
   deliveries: async (signal?: AbortSignal) =>
     asList<Delivery>(await request('/api/v1/alerts/deliveries', { signal })),

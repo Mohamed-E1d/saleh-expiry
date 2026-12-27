@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
+import webpush from 'web-push';
 import {
   addDays,
   atRiskValue,
@@ -36,6 +37,8 @@ import {
   CreateMovementDto,
   CreateProductDto,
   OfferDto,
+  PushSubscribeDto,
+  PushUnsubscribeDto,
   SellProductDto,
   UpdateBatchDto,
   UpdateProductDto,
@@ -89,6 +92,10 @@ export interface SettingsView {
   telegramConfigured: boolean;
   telegramBotUsername: string | null;
   telegramConnectUrl: string | null;
+  /** تنبيهات التطبيق (Web Push): هل مفاتيح VAPID مضبوطة، والمفتاح العام للاشتراك، وعدد الأجهزة المشتركة. */
+  pushConfigured: boolean;
+  vapidPublicKey: string | null;
+  pushDevices: number;
 }
 
 export interface MovementView {
@@ -128,6 +135,9 @@ const emailConfigured = () => Boolean(process.env.RESEND_API_KEY?.trim());
 const telegramToken = () => process.env.TELEGRAM_BOT_TOKEN?.trim() || null;
 const telegramBotUsername = () =>
   process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, '') || null;
+const vapidPublicKey = () => process.env.VAPID_PUBLIC_KEY?.trim() || null;
+const vapidPrivateKey = () => process.env.VAPID_PRIVATE_KEY?.trim() || null;
+const pushConfigured = () => Boolean(vapidPublicKey() && vapidPrivateKey());
 
 @Injectable()
 export class SalehService {
@@ -828,6 +838,32 @@ export class SalehService {
         emailConfigured() ? (entry) => this.deliverEmail(entry) : null,
       );
     }
+    if (channel === 'push') {
+      const subs = await this.store.listPushSubscriptions(user.id);
+      const urgent = alerts.filter((a) => a.level !== 'soon').length;
+      const payload = {
+        title: `صالِح: ${alerts.length} تنبيه صلاحية`,
+        body:
+          urgent > 0
+            ? `${urgent} منها عاجل أو منتهي — افتح التطبيق واتصرف قبل ما تبقى خسارة.`
+            : 'فيه منتجات قربت تنتهي — افتح التطبيق وراجع الدفعات.',
+        url: '/alerts',
+      };
+      return this.recordDelivery(
+        {
+          storeId: user.id,
+          channel,
+          to: subs.length > 0 ? `${subs.length} جهاز` : 'مفيش جهاز مشترك',
+          subject,
+          body,
+          alertCount: alerts.length,
+          dedupeKey: `push:${todayInCairo()}:${summaryHash}`,
+        },
+        pushConfigured() && subs.length > 0
+          ? (entry) => this.deliverPush(entry, user.id, payload)
+          : null,
+      );
+    }
     const chatId = settings.telegramChatId?.trim() || null;
     return this.recordDelivery(
       {
@@ -979,6 +1015,164 @@ export class SalehService {
     return { status: entry.status, message };
   }
 
+  // ---------- تنبيهات التطبيق (Web Push) ----------
+
+  /** اشتراك جهاز في تنبيهات Push — نفس الجهاز بيتحدّث مش بيتكرر، وبيفعّل القناة. */
+  async subscribePush(user: AuthUser, dto: PushSubscribeDto) {
+    if (!/^https:\/\//.test(dto.endpoint)) {
+      throw new BadRequestException('رابط اشتراك التنبيهات غير صحيح');
+    }
+    await this.store.upsertPushSubscription({
+      storeId: user.id,
+      endpoint: dto.endpoint,
+      keys: { p256dh: dto.keys.p256dh, auth: dto.keys.auth },
+      userAgent: dto.userAgent?.slice(0, 300),
+    });
+    const settings = await this.store.getSettings(user.id);
+    if (!settings.channels.push) {
+      await this.store.saveSettings(user.id, {
+        ...settings,
+        channels: { ...settings.channels, push: true },
+      });
+    }
+    const subs = await this.store.listPushSubscriptions(user.id);
+    return {
+      subscribed: true,
+      pushConfigured: pushConfigured(),
+      pushDevices: subs.length,
+      message: pushConfigured()
+        ? 'اتفعّلت تنبيهات التطبيق على الجهاز ده — هتوصلك حتى والتطبيق مقفول'
+        : 'اتسجّل الجهاز، لكن خدمة التنبيهات لسه مش مفعّلة على السيرفر (مفاتيح VAPID)',
+    };
+  }
+
+  async unsubscribePush(user: AuthUser, dto: PushUnsubscribeDto) {
+    const removed = await this.store.deletePushSubscription(user.id, dto.endpoint);
+    const subs = await this.store.listPushSubscriptions(user.id);
+    return { subscribed: false, removed, pushDevices: subs.length };
+  }
+
+  /** طلب صريح لإرسال ملخص التنبيهات على التطبيق — الرد بيصرّح بالحالة الحقيقية. */
+  async sendAlertPush(user: AuthUser) {
+    const [settings, alerts] = await Promise.all([
+      this.store.getSettings(user.id),
+      this.computeAlerts(user.id),
+    ]);
+    if (!settings.channels.push) {
+      return {
+        status: 'channel_off' as const,
+        alertCount: alerts.length,
+        deduped: false,
+        message: 'قناة تنبيهات التطبيق مطفية في الإعدادات — فعّلها الأول',
+      };
+    }
+    if (alerts.length === 0) {
+      return {
+        status: 'no_alerts' as const,
+        alertCount: 0,
+        deduped: false,
+        message: 'مفيش تنبيهات صلاحية مستحقة دلوقتي، فمفيش إشعار يتبعت',
+      };
+    }
+    const { entry, deduped } = await this.dispatchAlertSummary(user, 'push', alerts, settings);
+    const message =
+      entry.status === 'sent'
+        ? deduped
+          ? 'ملخص التنبيهات ده اتبعت على التطبيق النهاردة قبل كده، فمش هيتكرر'
+          : `اتبعت ملخص التنبيهات على ${entry.to}`
+        : entry.status === 'failed'
+          ? 'حاولنا نبعت الإشعار بس الإرسال فشل — التفاصيل مسجلة في سجل الإرسال'
+          : !pushConfigured()
+            ? 'اتسجل الملخص في سجل الإرسال، لكن خدمة تنبيهات التطبيق مش مفعّلة على السيرفر لسه'
+            : 'اتسجل الملخص في سجل الإرسال، لكن مفيش جهاز مشترك في التنبيهات لسه — فعّلها من الجهاز الأول';
+    return { status: entry.status, alertCount: alerts.length, deduped, message };
+  }
+
+  /** إشعار تجربة فوري على أجهزة المحل المشتركة (من غير dedupe) وبيتسجل في سجل الإرسال. */
+  async testPush(user: AuthUser) {
+    const settings = await this.store.getSettings(user.id);
+    if (!settings.channels.push) {
+      return {
+        status: 'channel_off' as const,
+        message: 'قناة تنبيهات التطبيق مطفية في الإعدادات — فعّلها الأول',
+      };
+    }
+    const subs = await this.store.listPushSubscriptions(user.id);
+    const payload = {
+      title: 'صالِح: إشعار تجربة',
+      body: `لو وصلك الإشعار ده، يبقى تنبيهات صلاحية «${user.storeName}» هتوصلك على الجهاز ده حتى والتطبيق مقفول.`,
+      url: '/alerts',
+    };
+    const { entry } = await this.recordDelivery(
+      {
+        storeId: user.id,
+        channel: 'push',
+        to: subs.length > 0 ? `${subs.length} جهاز` : 'مفيش جهاز مشترك',
+        subject: `صالِح: إشعار تجربة — ${user.storeName}`,
+        body: payload.body,
+        alertCount: 0,
+        dedupeKey: `test:push:${randomUUID()}`,
+      },
+      pushConfigured() && subs.length > 0
+        ? (e) => this.deliverPush(e, user.id, payload)
+        : null,
+    );
+    const message =
+      entry.status === 'sent'
+        ? `اتبعت إشعار التجربة على ${entry.to} — شيّك على إشعارات الجهاز`
+        : entry.status === 'failed'
+          ? 'حاولنا نبعت إشعار التجربة بس الإرسال فشل — التفاصيل مسجلة في سجل الإرسال'
+          : !pushConfigured()
+            ? 'اتسجل إشعار التجربة في سجل الإرسال، لكن خدمة تنبيهات التطبيق مش مفعّلة على السيرفر لسه'
+            : 'اتسجل إشعار التجربة في سجل الإرسال، لكن مفيش جهاز مشترك لسه — فعّل التنبيهات من الجهاز الأول';
+    return { status: entry.status, message };
+  }
+
+  /** إرسال فعلي عبر Web Push لكل أجهزة المحل — الاشتراكات المنتهية (404/410) بتتشال. */
+  private async deliverPush(
+    entry: EmailOutboxEntry,
+    storeId: string,
+    payload: { title: string; body: string; url: string },
+  ): Promise<EmailOutboxEntry> {
+    const publicKey = vapidPublicKey();
+    const privateKey = vapidPrivateKey();
+    if (!publicKey || !privateKey) return entry;
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT?.trim() || 'mailto:meid29013@gmail.com',
+      publicKey,
+      privateKey,
+    );
+    const subs = await this.store.listPushSubscriptions(storeId);
+    let sent = 0;
+    const errors: string[] = [];
+    for (const sub of subs) {
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: sub.keys },
+          JSON.stringify(payload),
+          { TTL: 24 * 60 * 60 },
+        );
+        sent += 1;
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number })?.statusCode;
+        if (statusCode === 404 || statusCode === 410) {
+          await this.store.deletePushSubscription(storeId, sub.endpoint).catch(() => false);
+        } else {
+          errors.push(
+            `Push ${statusCode ?? ''}: ${err instanceof Error ? err.message : 'خطأ غير معروف'}`.slice(0, 200),
+          );
+        }
+      }
+    }
+    const updated = await this.store.updateEmailOutbox(entry.id, {
+      status: sent > 0 ? 'sent' : 'failed',
+      to: `${sent} جهاز`,
+      sentAt: sent > 0 ? new Date().toISOString() : undefined,
+      error: errors.length > 0 ? errors.join(' | ').slice(0, 300) : undefined,
+    });
+    return updated ?? entry;
+  }
+
   /** إرسال فعلي عبر Resend — الحالة بتتحدث لـ sent بس بعد نجاح مؤكد من المزود. */
   private async deliverEmail(entry: EmailOutboxEntry): Promise<EmailOutboxEntry> {
     const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -1105,6 +1299,7 @@ export class SalehService {
       withAlerts: 0,
       email: { sent: 0, queued: 0, failed: 0 },
       telegram: { sent: 0, queued: 0, failed: 0 },
+      push: { sent: 0, queued: 0, failed: 0 },
     };
     for (const record of users) {
       try {
@@ -1115,7 +1310,7 @@ export class SalehService {
         ]);
         if (alerts.length === 0) continue;
         summary.withAlerts += 1;
-        for (const channel of ['email', 'telegram'] as DeliveryChannel[]) {
+        for (const channel of ['email', 'telegram', 'push'] as DeliveryChannel[]) {
           if (!settings.channels[channel]) continue;
           const { entry } = await this.dispatchAlertSummary(user, channel, alerts, settings);
           if (entry.status === 'sent') summary[channel].sent += 1;
@@ -1181,8 +1376,9 @@ export class SalehService {
 
   // ---------- الإعدادات ----------
 
-  private settingsView(storeId: string, settings: Settings): SettingsView {
+  private async settingsView(storeId: string, settings: Settings): Promise<SettingsView> {
     const username = telegramBotUsername();
+    const subs = await this.store.listPushSubscriptions(storeId).catch(() => []);
     return {
       alertDays: settings.alertDays,
       channels: settings.channels,
@@ -1191,6 +1387,9 @@ export class SalehService {
       telegramConfigured: Boolean(telegramToken()),
       telegramBotUsername: username,
       telegramConnectUrl: username ? `https://t.me/${username}?start=${storeId}` : null,
+      pushConfigured: pushConfigured(),
+      vapidPublicKey: vapidPublicKey(),
+      pushDevices: subs.length,
     };
   }
 
@@ -1210,7 +1409,12 @@ export class SalehService {
         : dto.telegramChatId.trim() || undefined;
     const saved = await this.store.saveSettings(storeId, {
       alertDays,
-      channels: dto.channels,
+      channels: {
+        telegram: dto.channels.telegram,
+        email: dto.channels.email,
+        whatsapp: dto.channels.whatsapp,
+        push: dto.channels.push ?? existing.channels.push,
+      },
       telegramChatId,
     });
     return this.settingsView(storeId, saved);

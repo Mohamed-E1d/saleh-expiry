@@ -24,6 +24,8 @@ import {
   CreateProductDto,
   MuteBatchAlertsDto,
   OfferDto,
+  PushSubscribeDto,
+  PushUnsubscribeDto,
   SellProductDto,
   UpdateBatchDto,
   UpdateProductDto,
@@ -197,6 +199,33 @@ export class SalehController {
   @Post('alerts/test-telegram')
   testTelegram(@CurrentUser() user: AuthUser) {
     return this.service.testTelegram(user);
+  }
+
+  /** اشتراك الجهاز الحالي في تنبيهات التطبيق (Web Push). */
+  @Post('alerts/push/subscribe')
+  subscribePush(
+    @CurrentUser() user: AuthUser,
+    @Body(validateBody(PushSubscribeDto)) dto: PushSubscribeDto,
+  ) {
+    return this.service.subscribePush(user, dto);
+  }
+
+  @Post('alerts/push/unsubscribe')
+  unsubscribePush(
+    @CurrentUser() user: AuthUser,
+    @Body(validateBody(PushUnsubscribeDto)) dto: PushUnsubscribeDto,
+  ) {
+    return this.service.unsubscribePush(user, dto);
+  }
+
+  @Post('alerts/send-push')
+  sendAlertPush(@CurrentUser() user: AuthUser) {
+    return this.service.sendAlertPush(user);
+  }
+
+  @Post('alerts/test-push')
+  testPush(@CurrentUser() user: AuthUser) {
+    return this.service.testPush(user);
   }
 
   /** Webhook تيليجرام لربط الشات بالمحل عبر /start <storeId> — عام وبيرجع {ok:true} دايمًا. */

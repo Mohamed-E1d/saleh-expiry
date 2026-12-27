@@ -1,8 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BellOff, BellRing, ExternalLink, Mail, MessageCircle, Send } from 'lucide-react';
+import {
+  BellOff,
+  BellRing,
+  ExternalLink,
+  Mail,
+  MessageCircle,
+  Send,
+  Smartphone,
+} from 'lucide-react';
 import { api, type SendResult, type Settings } from '@/lib/api';
+import {
+  currentPushSubscription,
+  disablePushOnThisDevice,
+  enablePushOnThisDevice,
+  isIos,
+  isStandalone,
+  pushSupported,
+} from '@/lib/pwa';
 import { useApi } from '@/lib/useApi';
 import { daysLeftLabel, fmtDate, fmtDateTime, fmtNum } from '@/lib/format';
 import { useCurrentUser } from '@/components/AuthGuard';
@@ -81,6 +97,10 @@ export default function AlertsPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
+  const [pushState, setPushState] = useState<
+    'checking' | 'unsupported' | 'denied' | 'subscribed' | 'unsubscribed'
+  >('checking');
+  const [pushBusy, setPushBusy] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [actionResult, setActionResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [mutingId, setMutingId] = useState<string | null>(null);
@@ -92,6 +112,73 @@ export default function AlertsPage() {
       setChatId(settingsState.data.telegramChatId ?? '');
     }
   }, [settingsState.data, draft]);
+
+  // حالة تنبيهات التطبيق على الجهاز الحالي
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!pushSupported()) {
+        if (!cancelled) setPushState('unsupported');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        if (!cancelled) setPushState('denied');
+        return;
+      }
+      const sub = await currentPushSubscription().catch(() => null);
+      if (!cancelled) setPushState(sub ? 'subscribed' : 'unsubscribed');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function enablePush() {
+    if (!draft?.vapidPublicKey) {
+      setActionResult({
+        ok: false,
+        text: 'خدمة تنبيهات التطبيق لسه مش مفعّلة على السيرفر (مفاتيح VAPID)',
+      });
+      return;
+    }
+    setPushBusy(true);
+    setActionResult(null);
+    try {
+      const message = await enablePushOnThisDevice(draft.vapidPublicKey);
+      setPushState('subscribed');
+      setDraft({ ...draft, channels: { ...draft.channels, push: true } });
+      settingsState.reload();
+      setActionResult({ ok: true, text: message });
+    } catch (err) {
+      setActionResult({
+        ok: false,
+        text: err instanceof Error ? err.message : 'حصل خطأ — حاول تاني',
+      });
+      if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+        setPushState('denied');
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function disablePush() {
+    setPushBusy(true);
+    setActionResult(null);
+    try {
+      await disablePushOnThisDevice();
+      setPushState('unsubscribed');
+      settingsState.reload();
+      setActionResult({ ok: true, text: 'اتلغت تنبيهات التطبيق على الجهاز ده' });
+    } catch (err) {
+      setActionResult({
+        ok: false,
+        text: err instanceof Error ? err.message : 'حصل خطأ — حاول تاني',
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   async function saveSettings() {
     if (!draft) return;
@@ -112,6 +199,9 @@ export default function AlertsPage() {
         telegramConfigured: saved.telegramConfigured ?? draft.telegramConfigured,
         telegramBotUsername: saved.telegramBotUsername ?? draft.telegramBotUsername,
         telegramConnectUrl: saved.telegramConnectUrl ?? draft.telegramConnectUrl,
+        pushConfigured: saved.pushConfigured ?? draft.pushConfigured,
+        vapidPublicKey: saved.vapidPublicKey ?? draft.vapidPublicKey,
+        pushDevices: saved.pushDevices ?? draft.pushDevices,
       });
       setChatId(saved.telegramChatId ?? chatId);
       settingsState.reload();
@@ -168,7 +258,7 @@ export default function AlertsPage() {
     <div className="min-w-0 overflow-x-clip">
       <PageHeader
         title="التنبيهات"
-        sub="ملخص يومي مجدول + إرسال فوري للتجربة من هنا. الإرسال الفعلي محتاج تفعيل خدمة الإيميل أو ربط تيليجرام — الحالة باينة تحت بصراحة"
+        sub="ملخص يومي مجدول + إرسال فوري للتجربة من هنا. فعّل تنبيهات التطبيق على موبايلك عشان توصلك حتى وهو مقفول — حالة كل قناة باينة تحت بصراحة"
         action={
           alertCount > 0 ? (
             <Chip className="bg-red-100 text-red-700">
@@ -296,6 +386,10 @@ export default function AlertsPage() {
                           <>
                             <Send size={15} className="text-sky-600" /> تيليجرام
                           </>
+                        ) : d.channel === 'push' ? (
+                          <>
+                            <Smartphone size={15} className="text-brand-dark" /> تنبيهات التطبيق
+                          </>
                         ) : (
                           <>
                             <Mail size={15} className="text-brand-dark" /> إيميل
@@ -344,6 +438,93 @@ export default function AlertsPage() {
               <ErrorState message={settingsState.error} onRetry={settingsState.reload} />
             ) : draft ? (
               <>
+                {/* تنبيهات التطبيق (PWA Push) */}
+                <div className="border-b border-line py-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h4 className="flex flex-wrap items-center gap-2 font-bold">
+                        <Smartphone size={16} className="text-brand-dark" /> تنبيهات التطبيق
+                        {pushState === 'subscribed' ? (
+                          <Chip className="bg-green-100 text-green-800">مفعّلة على الجهاز ده</Chip>
+                        ) : pushState === 'denied' ? (
+                          <Chip className="bg-red-100 text-red-700">الإذن محظور</Chip>
+                        ) : pushState === 'unsupported' ? (
+                          <Chip className="bg-gray-100 text-gray-500">غير مدعومة هنا</Chip>
+                        ) : draft.pushConfigured === false ? (
+                          <Chip className="bg-amber-100 text-amber-800">الخدمة مش مفعّلة</Chip>
+                        ) : (
+                          <Chip className="bg-amber-100 text-amber-800">مش مفعّلة على الجهاز ده</Chip>
+                        )}
+                      </h4>
+                      <p className="mt-0.5 text-[13px] leading-6 text-gray-400">
+                        {pushState === 'unsupported' && isIos() && !isStandalone()
+                          ? 'على آيفون: ثبّت صالِح على الشاشة الرئيسية الأول (مشاركة ← إضافة إلى الشاشة الرئيسية)، وبعدين افتحه من الأيقونة وفعّل التنبيهات من هنا.'
+                          : pushState === 'denied'
+                            ? 'إذن الإشعارات محظور للموقع ده — فعّله من إعدادات المتصفح وبعدين ارجع هنا.'
+                            : 'إشعار على موبايلك بالملخص اليومي حتى والتطبيق مقفول — كل جهاز بيتفعّل لوحده.'}
+                        {draft.pushDevices ? (
+                          <>
+                            {' '}
+                            أجهزة مشتركة دلوقتي: <Num>{fmtNum(draft.pushDevices)}</Num>
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+                    <Toggle
+                      label="تنبيهات التطبيق"
+                      checked={draft.channels.push}
+                      onChange={(v) =>
+                        setDraft({ ...draft, channels: { ...draft.channels, push: v } })
+                      }
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {pushState === 'subscribed' ? (
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={disablePush}
+                        className={btnSmallPlain}
+                      >
+                        <BellOff size={14} />
+                        {pushBusy ? 'جاري الإلغاء…' : 'إلغاء على الجهاز ده'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={pushBusy || pushState === 'checking' || pushState === 'unsupported'}
+                        onClick={enablePush}
+                        className={btnSmall}
+                      >
+                        <BellRing size={14} />
+                        {pushBusy ? 'جاري التفعيل…' : 'فعّل التنبيهات على الجهاز ده'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        runAction('test-push', api.testPush, 'طلب إرسال إشعار تجريبي')
+                      }
+                      className={btnSmallPlain}
+                    >
+                      <Smartphone size={14} />
+                      {busyAction === 'test-push' ? 'جاري الإرسال…' : 'ابعت تجربة'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        runAction('send-push', api.sendAlertsPush, 'طلب إرسال ملخص التطبيق')
+                      }
+                      className={btnSmall}
+                    >
+                      <Send size={14} />
+                      {busyAction === 'send-push' ? 'جاري الإرسال…' : 'ابعت الملخص دلوقتي'}
+                    </button>
+                  </div>
+                </div>
+
                 {/* الإيميل */}
                 <div className="border-b border-line py-3.5">
                   <div className="flex items-center justify-between gap-3">

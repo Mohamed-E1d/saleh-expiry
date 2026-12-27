@@ -81,6 +81,7 @@ export const SettingsSchema = new Schema(
       telegram: { type: Boolean, default: false },
       email: { type: Boolean, default: true },
       whatsapp: { type: Boolean, default: false },
+      push: { type: Boolean, default: true },
     },
     telegramChatId: { type: String, trim: true },
   },
@@ -91,7 +92,7 @@ export const EmailOutboxSchema = new Schema(
   {
     storeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     // سجل إرسال موحّد: إيميل وتيليجرام. القديم من غير channel يتعامل إيميل.
-    channel: { type: String, enum: ['email', 'telegram'], default: 'email' },
+    channel: { type: String, enum: ['email', 'telegram', 'push'], default: 'email' },
     to: { type: String, required: true, trim: true },
     subject: { type: String, required: true },
     body: { type: String, required: true },
@@ -117,3 +118,17 @@ export const ImageSchema = new Schema(
   },
   { timestamps: { createdAt: true, updatedAt: false }, collection: 'images' },
 );
+
+export const PushSubscriptionSchema = new Schema(
+  {
+    storeId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    endpoint: { type: String, required: true, trim: true },
+    keys: {
+      p256dh: { type: String, required: true },
+      auth: { type: String, required: true },
+    },
+    userAgent: { type: String, trim: true },
+  },
+  { timestamps: true, collection: 'push_subscriptions' },
+);
+PushSubscriptionSchema.index({ storeId: 1, endpoint: 1 }, { unique: true });
